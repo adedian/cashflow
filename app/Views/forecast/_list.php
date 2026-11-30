@@ -94,9 +94,9 @@ $ubEnd = bcadd((string) $ubOpen, (string) $unissuedSum['total'], 2); ?>
       <thead><tr><th>Project</th><th>No. referensi</th><th>Pelanggan</th><th>Keterangan</th><th class="r">Nominal awal</th><th class="r">Diterbitkan</th><th class="r">Sisa (Masuk)</th><th>Status</th></tr></thead>
       <?php foreach ($byProj as $pn => $list): ?>
       <tbody>
-      <?php foreach ($list as $k => $u): $uh = url('/invoices/' . (int) $u['id']); $part = bccomp((string) $u['issued'], '0', 2) > 0; ?>
+      <?php foreach ($list as $u): $uh = url('/invoices/' . (int) $u['id']); $part = bccomp((string) $u['issued'], '0', 2) > 0; ?>
         <tr>
-          <td data-label="Project"><?= $k === 0 ? '<b>' . e($pn) . '</b>' : '<span class="muted">' . e($pn) . '</span>' ?></td>
+          <td data-label="Project"><b><?= e($pn) ?></b></td>
           <td data-label="No. referensi"><a href="<?= e($uh) ?>"><?= $u['invoice_no'] ? e($u['invoice_no']) : '<span class="muted">#' . (int) $u['id'] . '</span>' ?></a></td>
           <td data-label="Pelanggan"><?= e($u['customer']) ?></td>
           <td data-label="Keterangan"><?= $u['description'] ? e($u['description']) : '<span class="muted">-</span>' ?></td>
