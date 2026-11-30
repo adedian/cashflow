@@ -10,17 +10,25 @@
          sudah lewat dari batas bawah bagian yang menempel. Tinggi kartu filter dikirim ke CSS lewat --tx-pin-top (tempat baris "Hasil" menempel). --- */
   if (res) {
     var wide = window.matchMedia('(min-width: 1100px)'), pinned = window.matchMedia('(min-width: 1100px) and (min-height: 720px)');
+    var heroPin = window.matchMedia('(min-width: 1100px) and (min-height: 860px)');   // header biru (bilah atas + judul) ikut membeku
     var stick = function () {
       var wrap = res.querySelector('.table-wrap'), head = wrap && wrap.querySelector('thead');
       if (!head) return;
       var ths = head.querySelectorAll('th'), off = 0, target = 0;
       if (pinned.matches) {
         var card = document.querySelector('.tx-pin'), hasil = res.querySelector('.tx-pin-head');
-        var fh = card ? card.offsetHeight : 0;
-        if (res.style.getPropertyValue('--tx-pin-top') !== fh + 'px') res.style.setProperty('--tx-pin-top', fh + 'px');
-        target = fh + (hasil ? hasil.offsetHeight : 0);
-      } else if (res.style.getPropertyValue('--tx-pin-top')) {
-        res.style.removeProperty('--tx-pin-top');
+        var fh = card ? card.offsetHeight : 0, hh = 0, root = document.documentElement;
+        if (heroPin.matches) {   // tinggi header yang terlihat = tinggi header dikurangi bagian yang tertimpa kartu filter (margin-top negatif .content)
+          var hero = document.querySelector('.main > .hero'), cont = document.getElementById('content');
+          hh = hero ? Math.max(0, hero.offsetHeight + (cont ? parseFloat(window.getComputedStyle(cont).marginTop) || 0 : 0)) : 0;
+        }
+        if (hh) { if (root.style.getPropertyValue('--tx-hero-h') !== hh + 'px') root.style.setProperty('--tx-hero-h', hh + 'px'); }
+        else if (root.style.getPropertyValue('--tx-hero-h')) root.style.removeProperty('--tx-hero-h');
+        if (res.style.getPropertyValue('--tx-pin-top') !== (hh + fh) + 'px') res.style.setProperty('--tx-pin-top', (hh + fh) + 'px');
+        target = hh + fh + (hasil ? hasil.offsetHeight : 0);
+      } else {
+        if (res.style.getPropertyValue('--tx-pin-top')) res.style.removeProperty('--tx-pin-top');
+        if (document.documentElement.style.getPropertyValue('--tx-hero-h')) document.documentElement.style.removeProperty('--tx-hero-h');
       }
       if (wide.matches) {
         var top = wrap.getBoundingClientRect().top, room = wrap.offsetHeight - head.offsetHeight - 48;   // berhenti sebelum dasar tabel
