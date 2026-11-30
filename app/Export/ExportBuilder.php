@@ -54,6 +54,7 @@ final class ExportBuilder
         }
         $accName = array_column(Db::all('SELECT id, name FROM accounts'), 'name', 'id');
         $projName = array_column(Db::all('SELECT id, name FROM projects'), 'name', 'id');
+        $catName = array_column(Db::all('SELECT id, name FROM categories'), 'name', 'id');
         $isAdmin = ($user['role'] ?? '') === 'super_admin';
         $vouchers = [];
         foreach ($rows as $t) {
@@ -61,6 +62,7 @@ final class ExportBuilder
             // kolom URAIAN pada bukti memuat KETERANGAN tiap baris (baris-baris teratas), diikuti nama proyek baris itu: "uraian - proyek"
             // (tidak diulang bila keterangan sudah diakhiri nama proyek yang sama)
             foreach ($lines as &$l) {
+                $l['category'] = ($l['category_id'] ?? null) !== null ? trim((string) ($catName[$l['category_id']] ?? '')) : '';   // kolom Perkiraan = kategori biaya baris ini
                 $pn = ($l['project_id'] ?? null) !== null ? trim((string) ($projName[$l['project_id']] ?? '')) : '';
                 $desc = rtrim((string) ($l['description'] ?? ''));
                 if ($pn !== '' && mb_strtolower(mb_substr($desc, -mb_strlen($pn))) !== mb_strtolower($pn)) {

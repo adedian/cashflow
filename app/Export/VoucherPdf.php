@@ -214,7 +214,7 @@ final class VoucherPdf
             $z = self::fitSize($ln['description'], false, $fs, 7.6, $uw);   // boleh mengecil sedikit; kalau tetap tidak muat -> bungkus
             $wrapped = $z !== null ? [$ln['description']] : self::wrap($ln['description'], $fs, $uw);
             foreach ($wrapped as $i => $t) {
-                $rows[] = ['t' => $t, 'a' => $i === 0 ? $ln['amount'] : null, 'z' => $z ?? $fs];
+                $rows[] = ['t' => $t, 'a' => $i === 0 ? $ln['amount'] : null, 'z' => $z ?? $fs, 'c' => $i === 0 ? trim((string) ($ln['category'] ?? '')) : ''];
             }
         }
         $sizes = array_filter(array_column($rows, 'z'), static fn($z) => $z < $fs);
@@ -371,9 +371,22 @@ final class VoucherPdf
         // --- "KEPERLUAN INTERN" vertikal di kolom label (terbaca dari bawah ke atas), berpusat pada tinggi grid
         $this->text(($hdrH + $terbTop) / 2, ($col[1] + $col[2]) / 2 + $fs * 0.34, 'KEPERLUAN INTERN', $fs, 'r', $acc, 'c', 3 * 0.75, true);
 
-        // --- isi: uraian & jumlah ("Rp" kiri, angka kanan)
+        // --- isi: kategori biaya (kolom Perkiraan), uraian & jumlah ("Rp" kiri, angka kanan)
+        $cw = ($col[3] - $col[2]) - 2 * $pad;
         foreach ($rows as $i => $r) {
             $top = $bodyTop + $i * $rowH;
+            if (($r['c'] ?? '') !== '') {   // kategori baris uraian ini, sebaris dengan uraiannya; mengecil lalu dipotong "..." bila tak muat
+                $cz = self::fitSize($r['c'], false, $fs, 6.5, $cw);
+                $ct = $r['c'];
+                if ($cz === null) {
+                    $cz = 6.5;
+                    while (self::tw($ct . '...', false, $cz) > $cw && mb_strlen($ct) > 1) {
+                        $ct = mb_substr($ct, 0, -1);
+                    }
+                    $ct = rtrim($ct) . '...';
+                }
+                $this->text($col[2] + $pad, self::mid($top, $rowH, $cz), $ct, $cz, 'r', '1A1A1A');
+            }
             $this->text($col[3] + $pad, self::mid($top, $rowH, $r['z']), $r['t'], $r['z'], 'r', '1A1A1A');
             if ($r['a'] !== null) {
                 $neg = bccomp($r['a'], '0', 2) < 0;
