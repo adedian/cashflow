@@ -51,7 +51,7 @@ $initial = mb_strtoupper(mb_substr($user['full_name'] ?? '?', 0, 1));
 <link rel="stylesheet" href="<?= e(asset('css/app.css')) ?>">
 <script src="<?= e(asset('js/vt.js')) ?>"></script>
 </head>
-<body>
+<body<?= Page::get('bodyClass') ? ' class="' . e((string) Page::get('bodyClass')) . '"' : '' ?>>
 <?= \App\Core\View::partial('partials/icons') ?>
 
 <aside class="sidebar" id="sidebar" aria-label="Navigasi utama">

@@ -1181,25 +1181,22 @@ table.tbl.tx, .tbl.tx th, .tbl.tx td, .tbl.tx td .sub, .tbl.tx td .pill, .tbl.tx
   .tbl.tx tbody tr:hover td.c-sel, .tbl.tx tbody tr:hover td.c-tgl,
   .tbl.tx tbody tr:hover td.c-code, .tbl.tx tbody tr:hover td.c-party { background: #f3f7ff; }
   .tbl.tx tr.voided td.c-sel, .tbl.tx tr.voided td.c-tgl, .tbl.tx tr.voided td.c-code, .tbl.tx tr.voided td.c-party { opacity: 1; color: var(--muted); }
-  .tbl.tx thead.is-stuck th { box-shadow: 0 2px 4px -1px rgba(15, 23, 42, .2); }
-  .tbl.tx thead.is-stuck th.c-party { box-shadow: 3px 2px 4px -2px rgba(15, 23, 42, .22); }
 }
 
-/* Transaksi (layar >= 1100 x 720 px): kartu filter, baris "Hasil" (+ tombol cetak), dan judul kolom menempel di atas layar saat halaman
-   digulir ke bawah; baris tabel tetap memanjang ke bawah seperti biasa. Tinggi kartu filter dibaca transactions.js (--tx-pin-top). */
+/* Transaksi (layar >= 1100 x 720 px): tata letak "freeze panes" TETAP DIAM (meniru Mutasi Bank di cashflow MRB). Halaman tidak ikut
+   bergulir: pita biru (menu cari + judul), kartu filter, baris "Hasil" (+ tombol cetak), dan judul kolom tetap di tempatnya; hanya baris
+   tabel yang bergulir di dalam kotak tabel (tinggi = sisa layar), dengan kolom kiri (centang, Tgl, Nomor Bukti, Rekening Lawan) ikut beku
+   saat digeser ke kanan. Kelas body.tx-fit dipasang layout lewat Page 'bodyClass'. Layar lebih pendek: halaman bergulir biasa. */
 @media screen and (min-width: 1100px) and (min-height: 720px) {
-  .tx-pin { position: sticky; top: 0; z-index: 7; }
-  #txResults { overflow: clip; }   /* menggantikan overflow:hidden (card-flush) yang membuat sticky tidak menempel ke layar; sudut tetap membulat */
-  #txResults > .tx-pin-head { position: sticky; top: var(--tx-pin-top, 0px); z-index: 6; background: var(--card, #fff); margin-bottom: 0; padding-bottom: 10px; }
-}
-
-/* Transaksi (layar >= 1100 x 860 px): header biru (bilah atas + judul halaman) ikut membeku. Kartu filter menempel tepat di bawah bagian
-   header yang tidak tertimpa kartu (--tx-hero-h, dihitung transactions.js). Header z-index 5 < kartu 7 agar kartu tetap menimpa tepi bawah
-   biru seperti semula; saat panel pengingat terbuka header diangkat supaya panel tidak tertutup kartu filter. */
-@media screen and (min-width: 1100px) and (min-height: 860px) {
-  .main:has(.tx-pin) > .hero { position: sticky; top: 0; z-index: 5; }
-  .main:has(.tx-pin) > .hero:has(#notifPanel:not([hidden])) { z-index: 30; }
-  .tx-pin { top: var(--tx-hero-h, 0px); }
+  body.tx-fit { overflow: hidden; }
+  body.tx-fit .main { height: 100vh; min-height: 0; }
+  body.tx-fit .main > .content { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-bottom: 6px; }
+  body.tx-fit .main > .content > .tx-pin { flex: none; }
+  body.tx-fit #txResults { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  body.tx-fit #txResults > .tx-pin-head { flex: none; margin-bottom: 0; padding-bottom: 10px; }
+  body.tx-fit #txResults > .table-wrap { flex: 1 1 0; min-height: 0; margin-top: 0; overflow: auto; overscroll-behavior: contain; }
+  body.tx-fit #txResults > .pager, body.tx-fit #txResults > .empty { flex: none; }
+  body.tx-fit .main > .watermark { flex: none; margin-top: 0; padding: 0 16px 6px; }
 }
 
 /* Invoice Belum Terbit: isian jatuh tempo/pembayaran disembunyikan di form Tambah Invoice (atribut hidden harus menang atas .field) */
