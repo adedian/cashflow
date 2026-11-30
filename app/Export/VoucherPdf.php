@@ -17,7 +17,7 @@ namespace App\Export;
  *  - voucher mengisi SETENGAH bagian ATAS kertas (tinggi kotak ±138 mm dari y = 5 mm; kaki ±6 mm di bawahnya;
  *    berhenti > 1 cm sebelum garis tengah kertas Folio 165 mm supaya aman dipotong), sisanya kosong;
  *  - font isi 12 px (9 pt), judul 18 px (13,5 pt) tebal, spasi huruf judul kolom 2 px, "KEPERLUAN INTERN" 3 px;
- *  - kolom grid 2,5% (KEPERLUAN INTERN, menempel di tepi kiri; kolom kosong lama 10,7% dihapus) | 14% Perkiraan | 66,4% Uraian | 17,1% Jumlah;
+ *  - kolom grid 2,5% (KEPERLUAN INTERN, menempel di tepi kiri; kolom kosong lama 10,7% dihapus) | 21% Perkiraan (dilebarkan atas permintaan pengguna 30 Nov 2026) | 59,4% Uraian | 17,1% Jumlah;
  *  - kepala: "Dibayarkan Kepada :" dan baris Nomor tebal; di bawahnya "Rekening - Pihak" (dibungkus 2 baris bila panjang);
  *    header 29,25% | 42% | 28,75%; bawah: CATATAN 29,25% + 4 kolom tanda tangan sama lebar;
  *  - 14 baris isi + baris "Ch/G.B. No. | TOTAL"; baris bertambah bila uraian lebih banyak;
@@ -204,7 +204,7 @@ final class VoucherPdf
         $fs = 9.0;
         $pad = 7 * 0.75;                     // padding sel grid 7 px
         // kolom kosong di kiri dihapus (permintaan pengguna): KEPERLUAN INTERN menempel di tepi kiri, Perkiraan & Uraian lebih lebar
-        $col = [0.0, 0.0, $p(2.5), $p(16.5), $p(82.9), $W];   // (kosong) | label | perkiraan | uraian | jumlah | tepi kanan
+        $col = [0.0, 0.0, $p(2.5), $p(23.5), $p(82.9), $W];   // (kosong) | label | perkiraan | uraian | jumlah | tepi kanan
         $termX = $p(10.7);                   // pembatas label "Terbilang :" | isi terbilang
 
         // baris isi: uraian yang tidak muat satu baris dibungkus (baris bertambah); baris pertama tiap uraian memuat jumlahnya
@@ -388,9 +388,8 @@ final class VoucherPdf
             $this->text($col[3] + $pad, self::mid($bodyTop + ($nRows - 4 + $i) * $rowH, $rowH, $refZ), $rl, $refZ, 'i', '1A1A1A');
         }
 
-        // --- Ch/G.B. No. (membungkus jadi dua baris) + TOTAL
-        $this->text($col[2] + $pad, $lastTop + $lastH / 2 - 1.2, 'Ch/G.B. No.', $fs, 'b', '1A1A1A');
-        $this->text($col[2] + $pad, $lastTop + $lastH / 2 - 1.2 + $fs * 1.3, ':', $fs, 'b', '1A1A1A');
+        // --- Ch/G.B. No. (kolom Perkiraan kini cukup lebar: satu baris) + TOTAL
+        $this->text($col[2] + $pad, self::mid($lastTop, $lastH, $fs), 'Ch/G.B. No. :', $fs, 'b', '1A1A1A');
         $tot = self::num($v['total']);
         $tz = self::fitSize($tot, true, $fs, 5.5, $col[5] - $col[4] - 2 * $pad - 14) ?? 5.5;
         $this->text($col[4] - $pad, self::mid($lastTop, $lastH, $fs), 'TOTAL :', $fs, 'b', '1A1A1A', 'r');
