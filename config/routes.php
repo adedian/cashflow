@@ -50,6 +50,7 @@ return [
     ['GET',  '/invoices/{id}/edit',      'InvoiceController@edit',   'admin'],
     ['GET',  '/invoices/{id}/issue',     'InvoiceController@issueForm', 'admin'],
     ['POST', '/invoices/{id}/issue',     'InvoiceController@issue',  'admin'],
+    ['POST', '/invoices/{id}/work-status', 'InvoiceController@workStatus', 'admin'],
     ['POST', '/invoices/{id}',           'InvoiceController@update', 'admin'],
     ['POST', '/invoices/{id}/delete',    'InvoiceController@delete', 'admin'],
 

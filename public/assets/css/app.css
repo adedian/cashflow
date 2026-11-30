@@ -778,6 +778,11 @@ table.tbl.fc { font-size: 13px; }
 .fc .pill { padding: 1px 7px; font-size: 10.5px; }
 .fc .c-act form { display: inline-block; vertical-align: middle; margin: 0; }
 .fc .c-act .btn { vertical-align: middle; }
+.fc .fc-work-form { margin: 0; display: inline-block; }
+.fc select.fc-work { font: inherit; font-size: 11px; font-weight: 700; padding: 2px 22px 2px 8px; border-radius: 999px; border: 1px solid transparent; cursor: pointer; width: auto; height: auto; }
+.fc select.fc-work-not_started { background-color: #eef0f6; color: #5a6482; }
+.fc select.fc-work-in_progress { background-color: var(--blue-50); color: var(--blue); border-color: var(--blue-100); }
+.fc select.fc-work:disabled { opacity: .6; cursor: wait; }
 .fc .btn-icon { width: 24px; height: 24px; border-radius: 7px; }
 .fc-link { color: var(--text); }
 .fc-link:hover { color: var(--blue); }

@@ -177,6 +177,19 @@ final class InvoiceController extends Controller
         return $this->redirect('/invoices/' . $invId);
     }
 
+    /** Ubah manual status pengerjaan (Not started / In progress) Invoice Belum Terbit dari bagian Proyeksi. */
+    public function workStatus(string $id): Response
+    {
+        $this->requireAdmin();
+        try {
+            $st = InvoiceIssueService::setWorkStatus((int) $id, $this->req->str('work_status'), (int) $this->user()['id']);
+            $this->flash('success', 'Status diubah menjadi ' . InvoiceIssueService::WORK_LABEL[$st] . '.');
+        } catch (\RuntimeException $ex) {
+            $this->flash('error', $ex->getMessage());
+        }
+        return $this->redirect('/forecast#fcUnissued');
+    }
+
     public function show(string $id): Response
     {
         $r = ctype_digit($id) ? Db::one('SELECT i.*, t.voucher_code AS tx_voucher, t.tx_date AS tx_date, t.debit AS tx_debit, t.voided_at AS tx_void FROM invoices i LEFT JOIN transactions t ON t.id = i.pay_tx_id WHERE i.id = ?', [(int) $id]) : null;

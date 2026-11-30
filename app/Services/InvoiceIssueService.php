@@ -25,6 +25,34 @@ final class InvoiceIssueService
     /** Sub-query nominal yang sudah diterbitkan untuk sumber `i` (penerbitan yang dibatalkan tidak dihitung). */
     private const ISSUED = '(SELECT COALESCE(SUM(x.amount), 0) FROM invoice_issuances x WHERE x.source_id = i.id AND x.cancelled_at IS NULL)';
 
+    /** Status pengerjaan Invoice Belum Terbit (diubah manual di Proyeksi). */
+    public const WORK_LABEL = ['not_started' => 'Not started', 'in_progress' => 'In progress'];
+
+    /**
+     * Ubah status pengerjaan sebuah Invoice Belum Terbit (manual). Tidak menyentuh nominal, sisa, maupun saldo proyeksi.
+     * @throws RuntimeException pesan siap tampil
+     */
+    public static function setWorkStatus(int $sourceId, string $status, int $userId): string
+    {
+        if (!isset(self::WORK_LABEL[$status])) {
+            throw new RuntimeException('Status tidak dikenal.');
+        }
+        return Db::tx(static function () use ($sourceId, $status, $userId) {
+            $s = Db::one("SELECT id, project_name, issue_status, work_status FROM invoices WHERE id = ? AND kind = 'proyek' FOR UPDATE", [$sourceId]);
+            if (!$s || $s['issue_status'] !== self::BELUM) {
+                throw new RuntimeException('Invoice Belum Terbit tidak ditemukan atau sudah diterbitkan penuh.');
+            }
+            if ($s['work_status'] !== $status) {
+                Db::update('invoices', $sourceId, ['work_status' => $status]);
+                Audit::log('invoice_work_status', 'invoice', (string) $sourceId, 'Status Invoice Belum Terbit #' . $sourceId . ' menjadi ' . self::WORK_LABEL[$status],
+                    ['work_status' => $s['work_status']], ['work_status' => $status]);
+                Version::bump('invoices');
+                Version::bump('forecast');
+            }
+            return $status;
+        });
+    }
+
     /** Sumber (belum terbit / selesai) = bukan invoice/piutang. */
     public static function isSource(?string $status): bool
     {
@@ -45,7 +73,7 @@ final class InvoiceIssueService
     public static function rows(int $limit = 500): array
     {
         return Db::all(
-            "SELECT i.id, i.customer, i.project_id, COALESCE(p.name, i.project_name) AS project, i.invoice_no, i.description, i.invoice_date, i.amount, i.note,
+            "SELECT i.id, i.customer, i.project_id, COALESCE(p.name, i.project_name) AS project, i.invoice_no, i.description, i.invoice_date, i.amount, i.note, i.work_status,
                     " . self::ISSUED . " AS issued, i.amount - " . self::ISSUED . " AS remaining
              FROM invoices i LEFT JOIN projects p ON p.id = i.project_id
              WHERE i.kind = 'proyek' AND i.issue_status = 'belum_terbit'

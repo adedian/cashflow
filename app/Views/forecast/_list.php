@@ -103,7 +103,17 @@ $ubEnd = bcadd((string) $ubOpen, (string) $unissuedSum['total'], 2); ?>
           <td data-label="Nominal awal" class="r num"><?= e(money($u['amount'], false)) ?></td>
           <td data-label="Diterbitkan" class="r num"><?= $part ? e(money($u['issued'], false)) : '<span class="muted">0</span>' ?></td>
           <td data-label="Sisa (Masuk)" class="r num pos"><b><?= e(money($u['remaining'], false)) ?></b></td>
-          <td data-label="Status" class="nowrap"><span class="pill pill-yellow"><?= $part ? 'Terbit Sebagian' : 'Belum Terbit' ?></span></td>
+          <?php $ws = (string) ($u['work_status'] ?? 'not_started'); $wl = \App\Services\InvoiceIssueService::WORK_LABEL; ?>
+          <td data-label="Status" class="nowrap c-work">
+            <?php if ($isAdmin): ?>
+            <form method="post" action="<?= e(url('/invoices/' . (int) $u['id'] . '/work-status')) ?>" class="fc-work-form"><?= csrf_field() ?>
+              <select name="work_status" class="fc-work fc-work-<?= e($ws) ?>" data-work-status aria-label="Status <?= e($pn) ?>">
+                <?php foreach ($wl as $wk => $wt): ?><option value="<?= e($wk) ?>"<?= $wk === $ws ? ' selected' : '' ?>><?= e($wt) ?></option><?php endforeach; ?>
+              </select>
+              <noscript><button class="btn btn-ghost btn-sm" type="submit">Simpan</button></noscript>
+            </form>
+            <?php else: ?><span class="pill <?= $ws === 'in_progress' ? 'pill-blue' : 'pill-gray' ?>"><?= e($wl[$ws] ?? $wl['not_started']) ?></span><?php endif; ?>
+          </td>
         </tr>
       <?php endforeach; ?>
       <?php if (count($list) > 1): ?>
