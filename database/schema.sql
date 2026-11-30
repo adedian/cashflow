@@ -193,7 +193,7 @@ CREATE TABLE IF NOT EXISTS invoices (
   id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
   kind         ENUM('proyek','lampu','lain') NOT NULL DEFAULT 'proyek',
   issue_status ENUM('terbit','belum_terbit','selesai') NOT NULL DEFAULT 'terbit' COMMENT 'belum_terbit = Invoice Belum Terbit (punya sisa; bukan piutang, tanpa jatuh tempo/item Proyeksi); selesai = sudah diterbitkan penuh (histori)',
-  work_status  ENUM('not_started','in_progress') NOT NULL DEFAULT 'not_started' COMMENT 'status pengerjaan Invoice Belum Terbit (manual)',
+  work_status  ENUM('not_started','in_progress','finish') NOT NULL DEFAULT 'not_started' COMMENT 'status pengerjaan Invoice Belum Terbit (manual)',
   customer     VARCHAR(160) NOT NULL,
   project_name VARCHAR(200) NULL,
   project_id   INT UNSIGNED NULL COMMENT 'relasi ID ke projects (wajib untuk Invoice Belum Terbit)',

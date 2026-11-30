@@ -26,7 +26,7 @@ final class InvoiceIssueService
     private const ISSUED = '(SELECT COALESCE(SUM(x.amount), 0) FROM invoice_issuances x WHERE x.source_id = i.id AND x.cancelled_at IS NULL)';
 
     /** Status pengerjaan Invoice Belum Terbit (diubah manual di Proyeksi). */
-    public const WORK_LABEL = ['not_started' => 'Not started', 'in_progress' => 'In progress'];
+    public const WORK_LABEL = ['not_started' => 'Not started', 'in_progress' => 'In progress', 'finish' => 'Finish'];
 
     /**
      * Ubah status pengerjaan sebuah Invoice Belum Terbit (manual). Tidak menyentuh nominal, sisa, maupun saldo proyeksi.

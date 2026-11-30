@@ -92,7 +92,7 @@ $ubEnd = bcadd((string) $ubOpen, (string) $unissuedSum['total'], 2); ?>
   <div class="table-wrap">
     <table class="tbl stack fc" id="fcUnissuedTbl">
       <thead><tr><th>Project</th><th>No. referensi</th><th>Pelanggan</th><th>Keterangan</th><th class="r">Nominal awal</th><th class="r">Diterbitkan</th><th class="r">Sisa (Masuk)</th><th>Status</th></tr></thead>
-      <?php foreach ($byProj as $pn => $list): $psum = '0.00'; foreach ($list as $u) { $psum = bcadd($psum, (string) $u['remaining'], 2); } ?>
+      <?php foreach ($byProj as $pn => $list): ?>
       <tbody>
       <?php foreach ($list as $k => $u): $uh = url('/invoices/' . (int) $u['id']); $part = bccomp((string) $u['issued'], '0', 2) > 0; ?>
         <tr>
@@ -112,13 +112,10 @@ $ubEnd = bcadd((string) $ubOpen, (string) $unissuedSum['total'], 2); ?>
               </select>
               <noscript><button class="btn btn-ghost btn-sm" type="submit">Simpan</button></noscript>
             </form>
-            <?php else: ?><span class="pill <?= $ws === 'in_progress' ? 'pill-blue' : 'pill-gray' ?>"><?= e($wl[$ws] ?? $wl['not_started']) ?></span><?php endif; ?>
+            <?php else: ?><span class="pill <?= ['in_progress' => 'pill-blue', 'finish' => 'pill-green'][$ws] ?? 'pill-gray' ?>"><?= e($wl[$ws] ?? $wl['not_started']) ?></span><?php endif; ?>
           </td>
         </tr>
       <?php endforeach; ?>
-      <?php if (count($list) > 1): ?>
-        <tr class="fc-sum"><th scope="row" colspan="6" class="r">Sisa <?= e($pn) ?></th><td class="r num pos"><b><?= e(money($psum, false)) ?></b></td><td></td></tr>
-      <?php endif; ?>
       </tbody>
       <?php endforeach; ?>
       <tfoot class="fc-sum">
