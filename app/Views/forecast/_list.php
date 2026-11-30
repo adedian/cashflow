@@ -107,7 +107,7 @@ $ubEnd = bcadd((string) $ubOpen, (string) $unissuedSum['total'], 2); ?>
           <td data-label="Status" class="nowrap c-work">
             <?php if ($isAdmin): ?>
             <form method="post" action="<?= e(url('/invoices/' . (int) $u['id'] . '/work-status')) ?>" class="fc-work-form"><?= csrf_field() ?>
-              <select name="work_status" class="fc-work fc-work-<?= e($ws) ?>" data-work-status aria-label="Status <?= e($pn) ?>">
+              <select name="work_status" class="fc-work fc-work-<?= e($ws) ?>" data-work-status data-no-combo aria-label="Status <?= e($pn) ?>">
                 <?php foreach ($wl as $wk => $wt): ?><option value="<?= e($wk) ?>"<?= $wk === $ws ? ' selected' : '' ?>><?= e($wt) ?></option><?php endforeach; ?>
               </select>
               <noscript><button class="btn btn-ghost btn-sm" type="submit">Simpan</button></noscript>
