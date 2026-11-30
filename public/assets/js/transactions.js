@@ -75,16 +75,18 @@
     ['account', 'status', 'dir', 'party', 'category', 'project'].forEach(function (n) {
       var el = ff.elements[n]; if (el) el.addEventListener('change', function () { ff.submit(); });
     });
-    /* "Tutup bulan": cookie cf_tutup_bulan=1 -> server memaksa periode 1 bulan berjalan s.d. hari ini (bertahan walau aplikasi ditutup,
-       sampai centang dihilangkan). Saat dilepas, isian Dari/Sampai dikosongkan agar tidak menyisakan periode bulan itu. */
+    /* "Tutup bulan" (hanya Super Admin): disimpan di server (berlaku untuk semua akun, termasuk Viewer) -> periode 1 bulan berjalan s.d. hari ini.
+       Saat dilepas, isian Dari/Sampai dikosongkan agar tidak menyisakan periode bulan itu. */
     var tb = document.getElementById('tutupBulan');
     if (tb) {
       tb.addEventListener('change', function () {
-        var path = '/';
-        try { path = new URL(H.url('/'), window.location.href).pathname; } catch (x) { /* pakai akar */ }
-        document.cookie = 'cf_tutup_bulan=' + (tb.checked ? '1' : '') + '; path=' + path + '; max-age=' + (tb.checked ? 60 * 60 * 24 * 400 : 0) + '; SameSite=Lax';
-        if (!tb.checked) { ['from', 'to'].forEach(function (n) { if (ff.elements[n]) { ff.elements[n].value = ''; ff.elements[n].readOnly = false; } }); }
-        ff.submit();
+        var form = new FormData(); form.append('on', tb.checked ? '1' : '0');
+        tb.disabled = true;
+        H.api('/transactions/tutup-bulan', { method: 'POST', form: form }).then(function (j) {
+          if (!j || !j.ok) { tb.disabled = false; tb.checked = !tb.checked; H.toast((j && j.error) || 'Gagal mengubah Tutup bulan.', 'error'); return; }
+          if (!tb.checked) { ['from', 'to'].forEach(function (n) { if (ff.elements[n]) { ff.elements[n].value = ''; ff.elements[n].readOnly = false; } }); }
+          ff.submit();
+        });
       });
     }
   }

@@ -248,6 +248,17 @@ final class TransactionController extends Controller
         return $this->redirect('/transactions/' . (int) $id);
     }
 
+    /** Aktif/nonaktifkan "Tutup bulan" untuk SEMUA akun (hanya Super Admin; JSON). Viewer mengikuti otomatis di daftar Transaksi & ekspor. */
+    public function tutupBulan(): Response
+    {
+        $on = $this->req->str('on') === '1';
+        if ($on !== Filters::tutupAktif()) {
+            \App\Models\Setting::set(Filters::TUTUP_KEY, $on ? '1' : '0');
+            Audit::log($on ? 'tutup_bulan_on' : 'tutup_bulan_off', 'setting', Filters::TUTUP_KEY, $on ? 'Tutup bulan diaktifkan (berlaku untuk semua akun)' : 'Tutup bulan dinonaktifkan');
+        }
+        return $this->json(['ok' => true, 'on' => $on]);
+    }
+
     /** Daftar pilihan No. Invoice/PO menurut jenis transaksi (JSON; hanya Super Admin). */
     public function refs(): Response
     {

@@ -8,7 +8,13 @@ use App\Core\Request;
 /** Membaca & memvalidasi filter dari query string (semua nilai divalidasi sebelum dipakai di SQL terikat). */
 final class Filters
 {
-    public const TUTUP_COOKIE = 'cf_tutup_bulan';
+    public const TUTUP_KEY = 'tutup_bulan';
+
+    /** Status "Tutup bulan" berlaku untuk semua akun (disimpan di app_settings, bukan cookie per-browser). */
+    public static function tutupAktif(): bool
+    {
+        return \App\Models\Setting::get(self::TUTUP_KEY, '0') === '1';
+    }
 
     public static function date(?string $v): ?string
     {
@@ -47,9 +53,9 @@ final class Filters
         if ($from && $to && $from > $to) {
             [$from, $to] = [$to, $from];
         }
-        // "Tutup bulan": cookie (diatur kotak centang di daftar Transaksi; bertahan sampai dicentang ulang) memaksa periode = tanggal 1 bulan
-        // berjalan s.d. hari ini (zona waktu aplikasi), walau aplikasi ditutup/refresh.
-        $tutup = ($_COOKIE[self::TUTUP_COOKIE] ?? '') === '1';
+        // "Tutup bulan": pengaturan GLOBAL (app_settings.tutup_bulan), hanya Super Admin yang dapat mengubahnya lewat kotak centang di daftar
+        // Transaksi. Bila aktif, semua akun (termasuk Viewer) dipaksa melihat periode tanggal 1 bulan berjalan s.d. hari ini (zona waktu aplikasi).
+        $tutup = self::tutupAktif();
         if ($tutup) {
             $from = date('Y-m-01');
             $to = date('Y-m-d');

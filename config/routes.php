@@ -26,6 +26,7 @@ return [
     ['GET',  '/transactions',              'TransactionController@index',   'any'],
     ['GET',  '/transactions/new',          'TransactionController@create',  'admin'],
     ['POST', '/transactions',              'TransactionController@store',   'admin'],
+    ['POST', '/transactions/tutup-bulan',  'TransactionController@tutupBulan', 'admin'],
     ['GET',  '/api/refs',                  'TransactionController@refs',    'admin'],
     ['POST', '/api/refs',                  'TransactionController@createRef', 'admin'],
     ['GET',  '/transactions/{id}',         'TransactionController@show',    'any'],
