@@ -83,6 +83,9 @@ final class TransactionController extends Controller
             }
         }
         $actions = $nav . '<a class="btn btn-light" href="' . e(url('/transactions')) . '">Kembali</a>';
+        if ($this->isAdmin()) {
+            $actions .= '<a class="btn btn-light" href="' . e(url('/transactions/new')) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah transaksi</a>';
+        }
         if ($this->isAdmin() && $t['voided_at'] === null) {
             $actions .= '<a class="btn btn-orange" href="' . e(url('/transactions/' . $t['id'] . '/edit')) . '"><svg class="i i-sm"><use href="#i-edit"/></svg>Ubah</a>';
         }
