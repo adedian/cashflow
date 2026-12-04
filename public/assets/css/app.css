@@ -1223,6 +1223,23 @@ table.tbl.tx, .tbl.tx th, .tbl.tx td, .tbl.tx td .sub, .tbl.tx td .pill, .tbl.tx
 .field[hidden] { display: none !important; }
 .req[hidden] { display: none !important; }
 
+/* Master Data (layar >= 1100 x 720 px): "freeze panes" seperti Transaksi. Pita biru, tab, kartu "Tambah", kotak cari, dan judul kolom tetap
+   diam; hanya baris tabel yang bergulir di dalam kotak tabel (tinggi = sisa layar). Kelas body.master-fit dipasang lewat Page 'bodyClass'
+   (tab Rekening dikecualikan karena formulirnya tinggi). Layar lebih pendek: halaman bergulir biasa. */
+@media screen and (min-width: 1100px) and (min-height: 720px) {
+  body.master-fit { overflow: hidden; }
+  body.master-fit .main { height: 100vh; min-height: 0; }
+  body.master-fit .main > .content { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-bottom: 6px; }
+  body.master-fit .main > .content > * { flex: none; }
+  body.master-fit .main > .content > .card-flush { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  body.master-fit .content > .card-flush > .master-search { flex: none; }
+  body.master-fit .content > .card-flush > .table-wrap { flex: 1 1 0; min-height: 0; margin-top: 0; overflow: auto; overscroll-behavior: contain; }
+  body.master-fit .content > .card-flush > .help, body.master-fit .content > .card-flush > .master-search-none { flex: none; }
+  body.master-fit .content > .card-flush .tbl { border-collapse: separate; border-spacing: 0; }
+  body.master-fit .content > .card-flush .tbl thead th { z-index: 2; box-shadow: 0 1px 0 var(--line); }
+  body.master-fit .main > .watermark { flex: none; margin-top: 0; padding: 0 16px 6px; }
+}
+
 /* Master Data: kotak cari di atas tabel */
 .master-search { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line, #e6eaf3); }
 .master-search > .i { width: 18px; height: 18px; flex: 0 0 auto; color: #8a93ad; }
