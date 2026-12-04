@@ -75,17 +75,7 @@ final class TransactionService
         $lim = static fn(string $k, int $n) => mb_substr(trim((string) ($in[$k] ?? '')), 0, $n);
         // Kode bukti OTOMATIS (VoucherCode): formulir tidak lagi mengirimnya. Kiriman eksplisit (pemanggil lama/uji) tetap dihormati; bila kosong,
         // kode tersimpan dipertahankan (ubah), atau dibuat saat simpan (create/update memanggil assignCode bila masih kosong).
-        // Kode bukti boleh diketik manual (mis. "10" atau "BK 26/12/010"); kosong = otomatis / pertahankan kode tersimpan. Nomor urut otomatis
-        // berikutnya selalu = nomor terbesar yang ada + 1, jadi mengubah 017 → 010 membuat transaksi berikutnya kembali memakai 017.
-        $vc = $lim('voucher_code', 30);
-        if ($vc !== '' && preg_match('/^\d{1,4}$/', $vc) && $acc && $date !== null && in_array($dir, ['in', 'out'], true)) {
-            $vc = VoucherCode::format(VoucherCode::prefixFor($acc, $dir), $date, (int) $vc);   // hanya angka → dilengkapi awalan/tahun/bulan
-        }
-        if ($vc !== '' && mb_strtolower($vc) !== mb_strtolower((string) ($existing['voucher_code'] ?? ''))
-            && Db::one('SELECT id FROM transactions WHERE voucher_code = ? AND id <> ? LIMIT 1', [$vc, (int) ($existing['id'] ?? 0)])) {
-            $err['voucher_code'] = 'Kode bukti ' . $vc . ' sudah dipakai transaksi lain.';
-        }
-        $d['voucher_code'] = $vc !== '' ? $vc : (($existing['voucher_code'] ?? '') !== '' ? (string) $existing['voucher_code'] : null);
+        $d['voucher_code'] = $lim('voucher_code', 30) ?: (($existing['voucher_code'] ?? '') !== '' ? (string) $existing['voucher_code'] : null);
         $d['counterparty'] = PartyService::clean((string) ($in['counterparty'] ?? '')) ?: null;
         // "Data belum komplit": kotak centang pada formulir (hidden 0 + checkbox 1). Kiriman tanpa field (pemanggil lama) mempertahankan nilai tersimpan.
         $d['incomplete'] = array_key_exists('incomplete', $in) ? (!empty($in['incomplete']) && (string) $in['incomplete'] !== '0' ? 1 : 0) : (int) ($existing['incomplete'] ?? 0);
@@ -406,7 +396,7 @@ final class TransactionService
         if ($refs === null && $ref !== null) {
             $refs = $ref;
         }
-        $lock = ($d['voucher_code'] ?? null) === null ? VoucherCode::lock('transactions') : null;   // transaksi lama tanpa kode: dibuatkan saat disimpan
+        $lock = VoucherCode::lock('transactions');   // kode bisa dibuatkan (tanpa kode) atau turun mengisi celah nomor: hitung di bawah kunci
         try {
         Db::tx(function () use ($id, $d, $lines, $userId, $expectedVersion, $refs, $confirmDup) {
             $old = Db::one('SELECT * FROM transactions WHERE id = ? FOR UPDATE', [$id]);
@@ -414,6 +404,11 @@ final class TransactionService
                 throw new RuntimeException('Transaksi tidak ditemukan.');
             }
             $d['voucher_code'] = $d['voucher_code'] ?? ((string) ($old['voucher_code'] ?? '') !== '' ? (string) $old['voucher_code'] : self::newCode($d));
+            // Kode otomatis: bila kode tersimpan adalah nomor TERAKHIR pada awalan & bulannya dan ada celah nomor di bawahnya (mis. 010 terlewat
+            // sedangkan kode ini 017), kode turun mengisi celah itu; nomor otomatis transaksi berikutnya pun kembali ke 017.
+            if ((string) $d['voucher_code'] === (string) ($old['voucher_code'] ?? '') && $old['voided_at'] === null) {
+                $d['voucher_code'] = VoucherCode::lowerFor('transactions', (string) $d['voucher_code'], (string) $d['tx_date']) ?? $d['voucher_code'];
+            }
             if ($old['voided_at'] !== null) {
                 throw new RuntimeException('Transaksi yang sudah dibatalkan tidak dapat diubah. Pulihkan terlebih dahulu.');
             }

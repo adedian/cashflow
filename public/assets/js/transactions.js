@@ -98,10 +98,8 @@
     var acc = document.getElementById('account_id'), dt = document.getElementById('tx_date'), timer = null;
     var curDir = function () { var d = document.querySelector('input[name="direction"]:checked'); return d ? d.value : ''; };
     var refresh = function () {
-      // pratinjau hanya sebagai placeholder: kolom tetap kosong (= otomatis) kecuali pengguna mengetik nomor sendiri
-      var idle = 'Otomatis saat disimpan';
-      if (!acc || !acc.value || !dt || !dt.value || !curDir()) { vc.placeholder = idle; return; }
-      H.api('/api/voucher-next?account=' + encodeURIComponent(acc.value) + '&date=' + encodeURIComponent(dt.value) + '&dir=' + curDir()).then(function (j) { vc.placeholder = (j && j.ok && j.code) ? j.code + ' (otomatis)' : idle; });
+      if (!acc || !acc.value || !dt || !dt.value || !curDir()) { vc.value = ''; return; }
+      H.api('/api/voucher-next?account=' + encodeURIComponent(acc.value) + '&date=' + encodeURIComponent(dt.value) + '&dir=' + curDir()).then(function (j) { vc.value = (j && j.ok && j.code) ? j.code : ''; });
     };
     var later = function () { clearTimeout(timer); timer = setTimeout(refresh, 150); };
     if (acc) { acc.addEventListener('change', later); }

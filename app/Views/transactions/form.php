@@ -89,8 +89,8 @@ $renderLine = static function (array $r, bool $first, string $auto) use ($catHtm
       <div class="field">
         <label for="voucher_code">Kode bukti</label>
         <?php $vcNow = trim((string) $v('voucher_code')); ?>
-        <input class="input" id="voucher_code" name="voucher_code" type="text" maxlength="30" autocomplete="off" value="<?= e($vcNow) ?>" placeholder="Otomatis saat disimpan" data-vc-preview="<?= $vcNow === '' ? '1' : '0' ?>">
-        <span class="help"><?= $vcNow === '' ? 'Kosongkan = otomatis dari rekening, jenis, dan bulan (nomor di kolom ini hanya perkiraan). Boleh diketik manual, mis. 10 → BK 26/12/010; nomor otomatis berikutnya tetap melanjutkan urutan.' : 'Boleh diubah (mis. ketik 10 → BK 26/12/010). Nomor otomatis transaksi berikutnya tetap melanjutkan urutan tertinggi.' ?></span><?= $fe('voucher_code') ?>
+        <input class="input" id="voucher_code" type="text" value="<?= e($vcNow) ?>" readonly tabindex="-1" placeholder="Otomatis saat disimpan" data-vc-preview="<?= $vcNow === '' ? '1' : '0' ?>" aria-live="polite">
+        <span class="help"><?php $vcLow = $vcNow !== '' ? \App\Services\VoucherCode::lowerFor('transactions', $vcNow, (string) $v('tx_date')) : null; ?><?= $vcNow === '' ? 'Dibuat otomatis dari rekening, jenis, dan bulan transaksi (mis. BK 26/12/005); nomor terlewat diisi lebih dulu. Nomor pasti ditetapkan saat disimpan.' : ($vcLow !== null ? 'Otomatis: saat disimpan kode ini menjadi <strong>' . e($vcLow) . '</strong> (mengisi nomor yang terlewat); transaksi berikutnya kembali memakai ' . e($vcNow) . '.' : 'Kode bukti otomatis dan tetap (tidak berubah saat transaksi diubah).') ?></span>
       </div>
       <div class="field">
         <label for="counterparty">Pihak (penerima/pembayar)</label>
