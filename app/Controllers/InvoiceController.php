@@ -33,11 +33,30 @@ final class InvoiceController extends Controller
         return ($this->user()['role'] ?? '') === 'super_admin';
     }
 
+    /** Hanya Super Admin (mis. status pengerjaan dari halaman Proyeksi). */
     private function requireAdmin(): void
     {
         if (!$this->isAdmin()) {
             throw new HttpException('Anda tidak memiliki hak akses untuk tindakan ini.', 403);
         }
+    }
+
+    /** Hak akses per jenis piutang: modul invoice_proyek (termasuk Invoice Belum Terbit) / invoice_lampu / invoice_lain, aksi view|create|edit|delete. */
+    private function canKind(string $kind, string $act): bool
+    {
+        return $this->can('invoice_' . (isset(self::KINDS[$kind]) ? $kind : 'proyek') . '.' . $act);
+    }
+
+    private function needKind(string $kind, string $act): void
+    {
+        $this->need('invoice_' . (isset(self::KINDS[$kind]) ? $kind : 'proyek') . '.' . $act);
+    }
+
+    /** Jenis piutang tersimpan untuk id ini ('proyek' bila tidak ada, agar pesan "tidak ditemukan" tetap dari alur biasa). */
+    private function kindOf(string $id): string
+    {
+        $k = ctype_digit($id) ? (string) Db::val('SELECT kind FROM invoices WHERE id = ?', [(int) $id]) : '';
+        return isset(self::KINDS[$k]) ? $k : 'proyek';
     }
 
     private function kind(?string $v = null): string
@@ -68,6 +87,14 @@ final class InvoiceController extends Controller
     public function index(): Response
     {
         $kind = $this->kind();
+        if (!$this->canKind($kind, 'view')) {   // tab yang tidak boleh dilihat: arahkan ke jenis pertama yang boleh
+            foreach (array_keys(self::KINDS) as $k) {
+                if ($this->canKind($k, 'view')) {
+                    return $this->redirect('/invoices?kind=' . $k);
+                }
+            }
+            throw new HttpException('Anda tidak memiliki hak akses untuk tindakan ini.', 403);
+        }
         $unissued = $kind === 'proyek' && $this->req->str('issue') === InvoiceIssueService::BELUM;   // tab "Invoice Belum Terbit"
         $q = mb_substr($this->req->str('q'), 0, 100);
         $status = !$unissued && in_array($this->req->str('status'), ['open', 'paid', 'unknown', 'late'], true) ? $this->req->str('status') : '';
@@ -106,7 +133,7 @@ final class InvoiceController extends Controller
         $fids = array_filter(array_map(static fn($r) => $r['forecast_item_id'], $rows));
         $proofs = TxLinkService::bankProofs($rows);
         }
-        $data = ['proofs' => $proofs, 'rows' => $rows, 'tot' => $tot, 'q' => $q, 'status' => $status, 'kind' => $kind, 'isAdmin' => $this->isAdmin(), 'today' => $today,
+        $data = ['proofs' => $proofs, 'rows' => $rows, 'tot' => $tot, 'q' => $q, 'status' => $status, 'kind' => $kind, 'isAdmin' => $this->canKind($kind, 'edit'), 'canPay' => $this->can('transactions.create'), 'today' => $today,
             'page' => $page, 'pages' => $pages, 'total' => $total, 'links' => LinkService::info($fids),
             'unissued' => $unissued, 'ub' => $kind === 'proyek' ? InvoiceIssueService::summary() : null, 'issue' => $unissued ? InvoiceIssueService::BELUM : ''];
         if ($this->req->str('partial') === '1') {
@@ -114,12 +141,16 @@ final class InvoiceController extends Controller
             return Response::html(\App\Core\View::partial($unissued ? 'invoices/_unissued' : 'invoices/_list', $data));
         }
         $actions = ($unissued ? '' : export_button('piutang', ['kind' => $kind, 'q' => $q, 'status' => $status], 'btn btn-light'))
-            . ($this->isAdmin() ? '<a class="btn btn-orange" href="' . e(url('/invoices/new?kind=' . $kind . ($unissued ? '&issue=' . InvoiceIssueService::BELUM : ''))) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah ' . ($kind === 'lampu' ? 'piutang lampu' : ($kind === 'lain' ? 'piutang lain-lain' : 'invoice')) . '</a>' : '');
+            . ($this->canKind($kind, 'create') ? '<a class="btn btn-orange" href="' . e(url('/invoices/new?kind=' . $kind . ($unissued ? '&issue=' . InvoiceIssueService::BELUM : ''))) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah ' . ($kind === 'lampu' ? 'piutang lampu' : ($kind === 'lain' ? 'piutang lain-lain' : 'invoice')) . '</a>' : '');
         $tabs = [];
         foreach (self::KINDS as $k => $label) {
-            $tabs[] = ['href' => url('/invoices?kind=' . $k), 'label' => $label, 'active' => $k === $kind && !$unissued];
+            if ($this->canKind($k, 'view')) {
+                $tabs[] = ['href' => url('/invoices?kind=' . $k), 'label' => $label, 'active' => $k === $kind && !$unissued];
+            }
         }
-        $tabs[] = ['href' => url('/invoices?kind=proyek&issue=' . InvoiceIssueService::BELUM), 'label' => 'Invoice Belum Terbit', 'active' => $unissued];
+        if ($this->canKind('proyek', 'view')) {
+            $tabs[] = ['href' => url('/invoices?kind=proyek&issue=' . InvoiceIssueService::BELUM), 'label' => 'Invoice Belum Terbit', 'active' => $unissued];
+        }
         Page::set(['title' => 'Piutang', 'subtitle' => $unissued ? 'Invoice yang belum diterbitkan: belum menjadi piutang, tanpa jatuh tempo dan tanpa pengingat' : ($kind === 'lampu' ? 'Rekap piutang penjualan lampu (tidak memengaruhi saldo kas)' : ($kind === 'lain' ? 'Piutang di luar proyek & penjualan lampu, mis. pinjaman ke pihak lain (tidak memengaruhi saldo kas)' : 'Register invoice & pembayaran proyek (tidak memengaruhi saldo kas)')), 'actions' => $actions, 'tabs' => $tabs, 'scripts' => ['invoices.js']]);
         return $this->view('invoices/index', $data);
     }
@@ -130,7 +161,7 @@ final class InvoiceController extends Controller
      */
     public function issueForm(string $id): Response
     {
-        $this->requireAdmin();
+        $this->needKind('proyek', 'edit');
         $src = $this->find((int) $id);
         if ($src['kind'] !== 'proyek' || $src['issue_status'] !== InvoiceIssueService::BELUM) {
             $this->flash('warn', 'Invoice Belum Terbit ini sudah diterbitkan penuh atau bukan Invoice Belum Terbit.');
@@ -152,7 +183,7 @@ final class InvoiceController extends Controller
 
     public function issue(string $id): Response
     {
-        $this->requireAdmin();
+        $this->needKind('proyek', 'edit');
         $src = $this->find((int) $id);
         [$d, $e] = InvoiceIssueService::validateIssue($this->req->post);
         $res = null;
@@ -197,10 +228,12 @@ final class InvoiceController extends Controller
             $this->flash('warn', 'Piutang tersebut tidak ditemukan.');
             return $this->redirect('/invoices');
         }
+        $this->needKind((string) $r['kind'], 'view');
+        $canEdit = $this->canKind((string) $r['kind'], 'edit');
         $link = $r['forecast_item_id'] ? (LinkService::info([(int) $r['forecast_item_id']])[(int) $r['forecast_item_id']] ?? null) : null;
         $fc = $r['forecast_item_id'] ? Db::one('SELECT id, description, expected_date, amount, paid_at FROM forecast_items WHERE id = ?', [(int) $r['forecast_item_id']]) : null;
         $cand = [];
-        if ($this->isAdmin() && !$fc) {
+        if ($canEdit && !$fc) {
             $cand = Db::all("SELECT f.id, f.description, f.expected_date, f.amount FROM forecast_items f WHERE f.direction = 'in' AND f.is_active = 1 AND f.id NOT IN (SELECT forecast_item_id FROM debts WHERE forecast_item_id IS NOT NULL) AND f.id NOT IN (SELECT forecast_item_id FROM invoices WHERE forecast_item_id IS NOT NULL) ORDER BY (f.expected_date IS NULL), f.expected_date, f.id LIMIT 200");
         }
         $pays = Db::all(
@@ -213,7 +246,7 @@ final class InvoiceController extends Controller
         Page::set(['title' => $isSrc ? 'Detail Invoice Belum Terbit' : 'Detail piutang', 'subtitle' => $r['customer'], 'tabs' => [['href' => url('/invoices?kind=' . $r['kind'] . ($isSrc ? '&issue=' . InvoiceIssueService::BELUM : '')), 'label' => '‹ ' . ($isSrc ? 'Invoice Belum Terbit' : self::KINDS[$r['kind']]), 'active' => false]]]);
         $r['project'] = (string) (($r['project_id'] ?? null) ? Db::val('SELECT name FROM projects WHERE id = ?', [(int) $r['project_id']]) : '') ?: ($r['project_name'] ?? '');
         return $this->view('invoices/show', ['issuances' => $isSrc ? InvoiceIssueService::history((int) $r['id']) : [], 'origin' => !$isSrc && $r['kind'] === 'proyek' ? InvoiceIssueService::origin((int) $r['id']) : [],
-            'issuedAmt' => $isSrc ? InvoiceIssueService::issued((int) $r['id']) : '0.00', 'r' => $r, 'link' => $link, 'fc' => $fc, 'cand' => $cand, 'pays' => $pays, 'proof' => $r['kind'] === 'proyek' ? (TxLinkService::bankProofs([$r])[(int) $r['id']] ?? null) : null, 'isAdmin' => $this->isAdmin(), 'today' => ReminderService::today()]);
+            'issuedAmt' => $isSrc ? InvoiceIssueService::issued((int) $r['id']) : '0.00', 'r' => $r, 'link' => $link, 'fc' => $fc, 'cand' => $cand, 'pays' => $pays, 'proof' => $r['kind'] === 'proyek' ? (TxLinkService::bankProofs([$r])[(int) $r['id']] ?? null) : null, 'isAdmin' => $canEdit, 'canDelete' => $this->canKind((string) $r['kind'], 'delete'), 'canPay' => $this->can('transactions.create'), 'today' => ReminderService::today()]);
     }
 
     private function form(array $t, array $errors, ?int $id, string $kind, int $status = 200): Response
@@ -321,8 +354,8 @@ final class InvoiceController extends Controller
 
     public function create(): Response
     {
-        $this->requireAdmin();
         $kind = $this->kind();
+        $this->needKind($kind, 'create');
         $t = ['invoice_date' => date('Y-m-d'), 'paid_known' => 1, 'issue_status' => $kind === 'proyek' && $this->req->str('issue') === InvoiceIssueService::BELUM ? InvoiceIssueService::BELUM : InvoiceIssueService::TERBIT];
         if ($kind === 'lampu') {
             $t += ['invoice_no' => self::nextSj(), 'due_days' => 30];
@@ -332,8 +365,8 @@ final class InvoiceController extends Controller
 
     public function edit(string $id): Response
     {
-        $this->requireAdmin();
         $r = $this->find((int) $id);
+        $this->needKind((string) $r['kind'], 'edit');
         return $this->form($r, [], (int) $id, $r['kind']);
     }
 
@@ -566,8 +599,8 @@ final class InvoiceController extends Controller
 
     public function store(): Response
     {
-        $this->requireAdmin();
         $kind = $this->kind((string) ($this->req->post['kind'] ?? ''));
+        $this->needKind($kind, 'create');
         [$d, $e] = $this->validate($this->req->post, $kind);
         if ($e) { return $this->form($this->req->post, $e, null, $kind, 422); }
         $newId = (int) Db::tx(function () use ($d) {
@@ -587,8 +620,8 @@ final class InvoiceController extends Controller
 
     public function update(string $id): Response
     {
-        $this->requireAdmin();
         $old = $this->find((int) $id);
+        $this->needKind((string) $old['kind'], 'edit');
         [$d, $e] = $this->validate($this->req->post, $old['kind'], $old);
         if ($e) { return $this->form($this->req->post + ['id' => $id, 'pay_ref' => $old['pay_ref'], 'due_note' => $old['due_note'], 'due_date' => $old['due_date'], 'issue_status' => $old['issue_status']], $e, (int) $id, $old['kind'], 422); }
         unset($d['kind'], $d['issue_status']);   // jenis hanya berubah lewat "Terbitkan Invoice"
@@ -610,8 +643,8 @@ final class InvoiceController extends Controller
 
     public function delete(string $id): Response
     {
-        $this->requireAdmin();
         $old = $this->find((int) $id);
+        $this->needKind((string) $old['kind'], 'delete');
         $isSrc = InvoiceIssueService::isSource($old['issue_status']);
         if (Db::val('SELECT id FROM invoice_payments WHERE invoice_id = ? LIMIT 1', [(int) $id])) {
             $this->flash('error', 'Piutang ini punya penerimaan yang tercatat lewat menu Transaksi, sehingga tidak dapat dihapus. Lepaskan tautan penerimaannya di transaksi terkait lebih dulu.');
@@ -638,7 +671,7 @@ final class InvoiceController extends Controller
 
     public function linkForecast(string $id): Response
     {
-        $this->requireAdmin();
+        $this->needKind($this->kindOf($id), 'edit');
         try {
             LinkService::linkInvoice((int) $id, $this->req->int('forecast_id'));
             $this->flash('success', 'Piutang ditautkan ke item Proyeksi.');
@@ -650,7 +683,7 @@ final class InvoiceController extends Controller
 
     public function unlinkForecast(string $id): Response
     {
-        $this->requireAdmin();
+        $this->needKind($this->kindOf($id), 'edit');
         try {
             LinkService::unlinkInvoice((int) $id);
             $this->flash('success', 'Tautan ke Proyeksi dilepas.');
@@ -663,8 +696,8 @@ final class InvoiceController extends Controller
     /** Tautkan manual ke transaksi Mutasi Masuk (ID) atau lepas (ID kosong). Tidak membuat/mengubah transaksi. */
     public function linkTx(string $id): Response
     {
-        $this->requireAdmin();
         $inv = $this->find((int) $id);
+        $this->needKind((string) $inv['kind'], 'edit');
         $raw = trim($this->req->str('tx_id'));
         try {
             if ($raw === '') {

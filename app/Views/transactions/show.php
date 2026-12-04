@@ -1,5 +1,5 @@
 <?php
-/** @var array $t @var array $lines @var array $itemRows @var array $hist @var bool $isAdmin @var array $related @var ?array $fcDecision @var string $cpHolder */
+/** @var array $t @var array $lines @var array $itemRows @var array $hist @var bool $isAdmin @var bool $canDelete @var array $related @var ?array $fcDecision @var string $cpHolder */
 $inn = bccomp((string) $t['debit'], '0', 2) !== 0;
 $amount = $inn ? $t['debit'] : $t['credit'];
 $void = $t['voided_at'] !== null;
@@ -68,7 +68,7 @@ $void = $t['voided_at'] !== null;
       <dt>Terakhir diubah</dt><dd><?= e(fmt_date($t['updated_at'], 'd/m/Y H:i')) ?> <?= $t['updated_name'] ? 'oleh ' . e($t['updated_name']) : '' ?></dd>
     </dl>
 
-    <?php if ($isAdmin): ?>
+    <?php if (!empty($canDelete)): ?>
     <div class="mt-3" style="display:flex;gap:10px;flex-wrap:wrap">
       <?php if (!$void): ?>
         <form method="post" action="<?= e(url('/transactions/' . (int) $t['id'] . '/void')) ?>" data-confirm="Batalkan transaksi ini? Transaksi tidak lagi dihitung dalam saldo, tetapi riwayatnya tetap tersimpan dan dapat dipulihkan." data-confirm-title="Batalkan transaksi" data-confirm-ok="Ya, batalkan" data-reason="required">

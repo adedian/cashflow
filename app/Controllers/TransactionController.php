@@ -59,7 +59,7 @@ final class TransactionController extends Controller
             $this->releaseSession();
             return Response::html(\App\Core\View::partial('transactions/_results', $data));
         }
-        $actions = $this->isAdmin() ? '<a class="btn btn-orange" href="' . e(url('/transactions/new')) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah transaksi</a>' : '';
+        $actions = $this->can('transactions.create') ? '<a class="btn btn-orange" href="' . e(url('/transactions/new')) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah transaksi</a>' : '';
         Page::set(['title' => 'Transaksi', 'subtitle' => 'Buku kas semua rekening — cari, filter, dan telusuri', 'actions' => $actions, 'scripts' => ['transactions.js'], 'bodyClass' => 'tx-fit']);
         return $this->view('transactions/index', $data);
     }
@@ -83,10 +83,10 @@ final class TransactionController extends Controller
             }
         }
         $actions = $nav . '<a class="btn btn-light" href="' . e(url('/transactions')) . '">Kembali</a>';
-        if ($this->isAdmin()) {
+        if ($this->can('transactions.create')) {
             $actions .= '<a class="btn btn-light" href="' . e(url('/transactions/new')) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah transaksi</a>';
         }
-        if ($this->isAdmin() && $t['voided_at'] === null) {
+        if ($this->can('transactions.edit') && $t['voided_at'] === null) {
             $actions .= '<a class="btn btn-orange" href="' . e(url('/transactions/' . $t['id'] . '/edit')) . '"><svg class="i i-sm"><use href="#i-edit"/></svg>Ubah</a>';
         }
         Page::set(['title' => 'Detail transaksi', 'subtitle' => ($t['voucher_code'] ?: 'Tanpa kode bukti') . ' · ' . fmt_date($t['tx_date']), 'actions' => $actions, 'scripts' => ['tx-nav.js']]);
@@ -110,7 +110,7 @@ final class TransactionController extends Controller
         if ($this->isAdmin() && trim((string) ($t['counterparty_detail'] ?? '')) !== '') {
             $cpHolder = (string) Db::val('SELECT account_holder FROM counterparty_accounts WHERE label = ?', [$t['counterparty_detail']]);
         }
-        return $this->view('transactions/show', ['cpHolder' => $cpHolder, 't' => $t,'lines' => TransactionService::lines($t), 'itemRows' => TransactionService::itemRows((int) $t['id']), 'hist' => $hist, 'isAdmin' => $this->isAdmin(), 'related' => $related, 'fcDecision' => $fcDecision]);
+        return $this->view('transactions/show', ['cpHolder' => $cpHolder, 't' => $t,'lines' => TransactionService::lines($t), 'itemRows' => TransactionService::itemRows((int) $t['id']), 'hist' => $hist, 'isAdmin' => $this->isAdmin(), 'canDelete' => $this->can('transactions.delete'), 'related' => $related, 'fcDecision' => $fcDecision]);
     }
 
     private function load(int $id): array

@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
   username      VARCHAR(50)  NOT NULL,
   full_name     VARCHAR(120) NOT NULL,
   password_hash VARCHAR(255) NOT NULL,
-  role          ENUM('viewer','super_admin') NOT NULL,
+  role          ENUM('viewer','accounting','super_admin') NOT NULL,
   status        ENUM('active','disabled') NOT NULL DEFAULT 'active',
   must_change_password TINYINT(1) NOT NULL DEFAULT 0,
   last_login_at DATETIME NULL,
@@ -16,6 +16,15 @@ CREATE TABLE IF NOT EXISTS users (
   updated_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_users_username (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS user_permissions (
+  user_id    INT UNSIGNED NOT NULL,
+  perm_key   VARCHAR(60)  NOT NULL COMMENT 'modul.aksi, mis. debt_usaha.create',
+  effect     ENUM('allow','deny') NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, perm_key),
+  CONSTRAINT fk_up_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS login_attempts (

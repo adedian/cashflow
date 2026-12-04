@@ -163,6 +163,23 @@ function is_admin(): bool
     return $u !== null && $u['role'] === 'super_admin';
 }
 
+/** Hak akses pengguna saat ini untuk "modul.aksi" (bawaan peran + penyesuaian per pengguna; Super Admin selalu boleh). */
+function can(string $key): bool
+{
+    return \App\Core\Permissions::can(\App\Core\Auth::user(), $key);
+}
+
+/** Boleh salah satu dari beberapa hak akses. */
+function can_any(array $keys): bool
+{
+    return \App\Core\Permissions::canAny(\App\Core\Auth::user(), $keys);
+}
+
+function role_label(string $role): string
+{
+    return \App\Core\Permissions::roleLabel($role);
+}
+
 /**
  * Nomor rekening lengkap yang BOLEH dilihat pengguna saat ini, atau null (kosong / Viewer tanpa izin).
  * Satu-satunya pintu keluar nomor lengkap ke dashboard, halaman Rekening, dan API; Super Admin selalu boleh.

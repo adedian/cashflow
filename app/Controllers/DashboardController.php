@@ -49,7 +49,7 @@ final class DashboardController extends Controller
         $recent = LedgerService::listTransactions(['from' => $f['from'], 'to' => $f['to'], 'account' => $f['account']], 1, 8, 'date_desc', false, false);
         $bundle = LedgerService::dashboardBundle($f, 7);
         $rec = [];
-        foreach ($recent['rows'] as $t) {
+        foreach ($this->can('transactions.view') ? $recent['rows'] : [] as $t) {   // daftar transaksi terbaru hanya untuk yang berhak melihat modul Transaksi
             $rec[] = [
                 'id' => (int) $t['id'], 'date' => $t['tx_date'], 'voucher' => $t['voucher_code'], 'account' => $t['account_name'],
                 'category' => $t['category_name'], 'kind' => $t['category_kind'], 'description' => $t['description'], 'party' => $t['counterparty'],

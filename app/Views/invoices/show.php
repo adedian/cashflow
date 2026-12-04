@@ -1,4 +1,4 @@
-<?php /** @var array $r @var ?array $link @var ?array $fc @var array $cand @var array $pays @var ?array $proof @var bool $isAdmin @var string $today */
+<?php /** @var array $r @var ?array $link @var ?array $fc @var array $cand @var array $pays @var ?array $proof @var bool $isAdmin @var bool $canDelete @var bool $canPay @var string $today */
 $id = (int) $r['id'];
 $lampu = $r['kind'] === 'lampu';
 $known = (int) $r['paid_known'] === 1;
@@ -85,7 +85,7 @@ if ($unissued) {
 </section>
 <?php else: ?>
 <section class="card card-flush mt-2" style="max-width:900px" id="invPays">
-  <div class="card-head"><h2>Riwayat penerimaan</h2><?php if ($isAdmin && $known && $open): ?><a class="btn btn-sm" href="<?= e(url('/transactions/new?ref=invoice:' . $id)) ?>"><svg class="i i-sm"><use href="#i-plus"/></svg>Terima Pembayaran melalui Transaksi</a><?php endif; ?></div>
+  <div class="card-head"><h2>Riwayat penerimaan</h2><?php if (!empty($canPay) && $known && $open): ?><a class="btn btn-sm" href="<?= e(url('/transactions/new?ref=invoice:' . $id)) ?>"><svg class="i i-sm"><use href="#i-plus"/></svg>Terima Pembayaran melalui Transaksi</a><?php endif; ?></div>
   <?php if (!$pays): ?>
     <div class="empty"><svg class="i"><use href="#i-card"/></svg><p>Belum ada penerimaan yang dicatat lewat menu Transaksi.</p></div>
   <?php else: ?>
@@ -176,6 +176,8 @@ if ($unissued) {
   <?php if ($isAdmin && $unissued && !$done): ?><a class="btn btn-orange" href="<?= e(url('/invoices/' . $id . '/issue')) ?>">Terbitkan Invoice</a><?php endif; ?>
   <?php if ($isAdmin): ?>
     <a class="btn btn-ghost" href="<?= e(url('/invoices/' . $id . '/edit')) ?>"><svg class="i i-sm"><use href="#i-edit"/></svg>Ubah</a>
+  <?php endif; ?>
+  <?php if (!empty($canDelete)): ?>
     <form method="post" action="<?= e(url('/invoices/' . $id . '/delete')) ?>" data-confirm="<?= !$unissued && !empty($origin) ? 'Hapus invoice hasil penerbitan' : 'Hapus piutang' ?> <?= e($r['invoice_no'] ?? '') ?> (<?= e($r['customer']) ?>)?<?= !$unissued && !empty($origin) ? ' Penerbitannya dibatalkan dan saldo Invoice Belum Terbit kembali.' : '' ?> Tindakan ini tercatat di audit log." data-confirm-ok="Ya, hapus"><?= csrf_field() ?><button class="btn btn-ghost" type="submit" data-no-lock>Hapus</button></form>
   <?php endif; ?>
 </div>

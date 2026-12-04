@@ -94,6 +94,7 @@
 
   function renderRecent(list) {
     var box = $('#recent');
+    if (!box) return;   // pengguna tanpa hak lihat Transaksi: panel tidak ada
     if (!list.length) { box.innerHTML = '<div class="empty"><svg class="i"><use href="#i-list"/></svg><p>Belum ada transaksi pada periode ini.</p></div>'; return; }
     box.innerHTML = list.map(function (t) {
       var inn = Number(t.debit) !== 0, amt = inn ? t.debit : t.credit;

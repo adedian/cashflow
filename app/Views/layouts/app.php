@@ -10,16 +10,19 @@ $active = static function (string $prefix) use ($cur): string {
     }
     return (strncmp($cur, $prefix, strlen($prefix)) === 0) ? ' active' : '';
 };
-$nav = [
+$canTx = can('transactions.view');
+$canInv = can_any(['invoice_proyek.view', 'invoice_lampu.view', 'invoice_lain.view']);
+$canDebt = can_any(['debt_usaha.view', 'debt_direksi.view', 'debt_lain.view']);
+$nav = array_values(array_filter([
     ['/', 'Dashboard', 'home'],
-    ['/transactions', 'Transaksi', 'list'],
+    $canTx ? ['/transactions', 'Transaksi', 'list'] : null,
     ['/accounts', 'Rekening & Limit', 'card'],
-    ['/invoices', 'Piutang', 'file'],
-    ['/debts', 'Hutang', 'brief'],
+    $canInv ? ['/invoices', 'Piutang', 'file'] : null,
+    $canDebt ? ['/debts', 'Hutang', 'brief'] : null,
     ['/forecast', 'Proyeksi', 'trend'],
     ['/reports', 'Laporan', 'chart'],
     ['/notes', 'Catatan', 'note'],
-];
+]));
 $adminNav = [
     ['/master', 'Master Data', 'tag'],
     ['/import', 'Impor Excel', 'up'],
@@ -74,7 +77,7 @@ $initial = mb_strtoupper(mb_substr($user['full_name'] ?? '?', 0, 1));
   <div class="sb-foot">
     <div class="sb-user" data-tip="<?= e(($user['full_name'] ?? '')) ?>">
       <div class="avatar"><?= e($initial) ?></div>
-      <div class="who"><b><?= e($user['full_name'] ?? '') ?></b><small><?= $isAdmin ? 'Super Admin' : 'Viewer' ?></small></div>
+      <div class="who"><b><?= e($user['full_name'] ?? '') ?></b><small><?= e(role_label((string) ($user['role'] ?? ''))) ?></small></div>
     </div>
     <button class="sb-link" id="installBtn" type="button" hidden data-tip="Pasang aplikasi" style="width:100%;border:0;background:transparent;cursor:pointer;font:inherit"><?= $icon('up') ?><span>Pasang aplikasi</span></button>
     <a class="sb-link" href="<?= e(url('/password')) ?>" data-tip="Ganti password"><?= $icon('lock') ?><span>Ganti password</span></a>
@@ -105,7 +108,7 @@ $initial = mb_strtoupper(mb_substr($user['full_name'] ?? '?', 0, 1));
       </div>
       <div class="userchip">
         <div class="avatar"><?= e($initial) ?></div>
-        <div class="meta"><b><?= e($user['full_name'] ?? '') ?></b><small><?= $isAdmin ? 'Super Admin' : 'Viewer' ?></small></div>
+        <div class="meta"><b><?= e($user['full_name'] ?? '') ?></b><small><?= e(role_label((string) ($user['role'] ?? ''))) ?></small></div>
       </div>
     </div>
     <div class="page-head">
@@ -132,7 +135,7 @@ $initial = mb_strtoupper(mb_substr($user['full_name'] ?? '?', 0, 1));
 
 <nav class="bottomnav" aria-label="Navigasi cepat">
   <a href="<?= e(url('/')) ?>" class="<?= trim($active('/')) ?>"><?= $icon('home') ?>Dashboard</a>
-  <a href="<?= e(url('/transactions')) ?>" class="<?= trim($active('/transactions')) ?>"><?= $icon('list') ?>Transaksi</a>
+  <?php if ($canTx): ?><a href="<?= e(url('/transactions')) ?>" class="<?= trim($active('/transactions')) ?>"><?= $icon('list') ?>Transaksi</a><?php endif; ?>
   <a href="<?= e(url('/reports')) ?>" class="<?= trim($active('/reports')) ?>"><?= $icon('chart') ?>Laporan</a>
   <a href="<?= e(url('/notes')) ?>" class="<?= trim($active('/notes')) ?>"><?= $icon('note') ?>Catatan</a>
   <button type="button" id="moreBtn"><?= $icon('menu') ?>Menu</button>

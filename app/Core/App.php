@@ -36,9 +36,11 @@ final class App
                     }
                     return;
                 }
-                $allowed = match ($access) {
-                    'any' => in_array($user['role'], ['viewer', 'super_admin'], true),
-                    'admin' => $user['role'] === 'super_admin',
+                // 'any' = peran yang dikenal; 'admin' = Super Admin; 'perm:modul.aksi|modul.aksi' = salah satu hak akses (bawaan peran + penyesuaian pengguna)
+                $allowed = match (true) {
+                    $access === 'any' => Permissions::isRole((string) $user['role']),
+                    $access === 'admin' => $user['role'] === 'super_admin',
+                    str_starts_with($access, 'perm:') => Permissions::canAny($user, explode('|', substr($access, 5))),
                     default => false,
                 };
                 if (!$allowed) {

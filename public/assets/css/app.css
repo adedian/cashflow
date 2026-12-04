@@ -1208,3 +1208,9 @@ table.tbl.tx, .tbl.tx th, .tbl.tx td, .tbl.tx td .sub, .tbl.tx td .pill, .tbl.tx
 .master-search > .i { width: 18px; height: 18px; flex: 0 0 auto; color: #8a93ad; }
 .master-search .input { flex: 1 1 auto; max-width: 420px; height: 38px; }
 .master-search-n { margin-left: auto; font-size: 12.5px; color: #8a93ad; white-space: nowrap; }
+
+/* Ubah pengguna: matriks hak akses per pengguna (baris berbeda dari bawaan peran = kuning) */
+.perm-table td.c, .perm-table th.c { text-align: center; }
+.perm-table td[rowspan] { vertical-align: top; background: #fafbff; }
+.perm-table tr.perm-diff td { background: var(--yellow-bg); }
+.perm-table input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--blue); }

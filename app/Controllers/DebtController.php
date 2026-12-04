@@ -20,16 +20,29 @@ final class DebtController extends Controller
 {
     private const STATUSES = ['open', 'belum', 'sebagian', 'lunas', 'terlambat', 'batal'];
 
-    private function isAdmin(): bool
+    /** Hak akses per jenis hutang: modul debt_usaha / debt_direksi / debt_lain, aksi view|create|edit|delete (config/permissions.php). */
+    private function canCat(string $cat, string $act): bool
     {
-        return ($this->user()['role'] ?? '') === 'super_admin';
+        return $this->can('debt_' . (isset(DebtService::CATEGORIES[$cat]) ? $cat : 'usaha') . '.' . $act);
     }
 
-    private function requireAdmin(): void
+    private function needCat(string $cat, string $act): void
     {
-        if (!$this->isAdmin()) {
-            throw new \App\Core\HttpException('Anda tidak memiliki hak akses untuk tindakan ini.', 403);
-        }
+        $this->need('debt_' . (isset(DebtService::CATEGORIES[$cat]) ? $cat : 'usaha') . '.' . $act);
+    }
+
+    /** Jenis hutang yang tersimpan untuk id ini (tidak ada = 'usaha', agar pesan "tidak ditemukan" tetap dari alur biasa). */
+    private function catOf(string $id): string
+    {
+        $c = ctype_digit($id) ? (string) \App\Core\Db::val('SELECT category FROM debts WHERE id = ?', [(int) $id]) : '';
+        return isset(DebtService::CATEGORIES[$c]) ? $c : 'usaha';
+    }
+
+    /** Jenis hutang yang dikirim formulir (sama dengan normalisasi DebtService::validate; kosong/tak dikenal = null). */
+    private function postedCat(): ?string
+    {
+        $c = (string) ($this->req->post['category'] ?? '');
+        return isset(DebtService::CATEGORIES[$c]) ? $c : null;
     }
 
     /** Jenis hutang = tab di menu Hutang (Usaha / Direksi / Lain-lain); tidak dikenal / kosong = Hutang Usaha. */
@@ -63,19 +76,30 @@ final class DebtController extends Controller
     public function index(): Response
     {
         $f = $this->filters();
+        if (!$this->canCat($f['category'], 'view')) {   // tab yang tidak boleh dilihat: arahkan ke tab pertama yang boleh
+            foreach (array_keys(DebtService::CATEGORIES) as $k) {
+                if ($this->canCat($k, 'view')) {
+                    return $this->redirect('/debts?category=' . $k);
+                }
+            }
+            throw new \App\Core\HttpException('Anda tidak memiliki hak akses untuk tindakan ini.', 403);
+        }
         $page = max(1, $this->req->int('page', 1));
         $res = DebtService::search($f, $page);
         $base = $f;
-        $data = ['proofs' => \App\Services\TxLinkService::debtProofs($res['rows']), 'f' => $f, 'res' => $res, 'base' => $base, 'isAdmin' => $this->isAdmin(), 'today' => ReminderService::today()];
+        $data = ['proofs' => \App\Services\TxLinkService::debtProofs($res['rows']), 'f' => $f, 'res' => $res, 'base' => $base, 'canPay' => $this->can('transactions.create'), 'today' => ReminderService::today()];
         if ($this->req->str('partial') === '1') {
             $this->releaseSession();
             return Response::html(\App\Core\View::partial('debts/_list', $data));
         }
         $cat = $f['category'];
         $actions = export_button('hutang', array_filter($f, static fn($v) => $v !== ''), 'btn btn-light')
-            . ($this->isAdmin() ? '<a class="btn btn-orange" href="' . e(url('/debts/new?category=' . $cat)) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah hutang</a>' : '');
+            . ($this->canCat($cat, 'create') ? '<a class="btn btn-orange" href="' . e(url('/debts/new?category=' . $cat)) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah hutang</a>' : '');
         $tabs = [];
         foreach (DebtService::CATEGORIES as $k => $label) {
+            if (!$this->canCat($k, 'view')) {
+                continue;
+            }
             $tabs[] = ['href' => url('/debts?category=' . $k), 'label' => $label, 'active' => $k === $cat];
         }
         $subtitle = ['usaha' => 'Kewajiban kepada supplier/vendor (tidak memengaruhi saldo kas)', 'direksi' => 'Hutang kepada direksi (tidak memengaruhi saldo kas)', 'lain' => 'Hutang di luar usaha & direksi (tidak memengaruhi saldo kas)'][$cat];
@@ -90,13 +114,15 @@ final class DebtController extends Controller
             $this->flash('warn', 'Hutang tersebut tidak ditemukan.');
             return $this->redirect('/debts');
         }
+        $this->needCat((string) $d['category'], 'view');
+        $canEdit = $this->canCat((string) $d['category'], 'edit');
         $fc = $d['forecast_item_id'] ? \App\Core\Db::one('SELECT id, description, expected_date, amount, paid_at, is_active FROM forecast_items WHERE id = ?', [(int) $d['forecast_item_id']]) : null;
         $link = $fc ? (LinkService::info([(int) $fc['id']])[(int) $fc['id']] ?? null) : null;
-        $cand = ($this->isAdmin() && !$fc && $d['voided_at'] === null)
+        $cand = ($canEdit && !$fc && $d['voided_at'] === null)
             ? \App\Core\Db::all("SELECT f.id, f.description, f.expected_date, f.amount FROM forecast_items f WHERE f.direction = 'out' AND f.is_active = 1 AND f.paid_at IS NULL AND f.id NOT IN (SELECT forecast_item_id FROM debts WHERE forecast_item_id IS NOT NULL) AND f.id NOT IN (SELECT forecast_item_id FROM invoices WHERE forecast_item_id IS NOT NULL) ORDER BY (f.expected_date IS NULL), f.expected_date, f.id LIMIT 200")
             : [];
         Page::set(['title' => 'Detail hutang', 'subtitle' => $d['supplier'], 'tabs' => [['href' => url('/debts?category=' . $d['category']), 'label' => '‹ ' . (DebtService::CATEGORIES[$d['category']] ?? 'Hutang'), 'active' => false]], 'scripts' => ['debts.js']]);
-        return $this->view('debts/show', ['d' => $d, 'pays' => DebtService::payments((int) $d['id']), 'fc' => $fc, 'link' => $link, 'cand' => $cand, 'isAdmin' => $this->isAdmin(), 'errors' => [], 'in' => []]);
+        return $this->view('debts/show', ['d' => $d, 'pays' => DebtService::payments((int) $d['id']), 'fc' => $fc, 'link' => $link, 'cand' => $cand, 'isAdmin' => $this->can('debt_usaha.edit'), 'canEdit' => $canEdit, 'canDelete' => $this->canCat((string) $d['category'], 'delete'), 'canPay' => $this->can('transactions.create'), 'errors' => [], 'in' => []]);
     }
 
     private function form(array $t, array $errors, ?int $id, int $status = 200): Response
@@ -113,13 +139,22 @@ final class DebtController extends Controller
 
     public function create(): Response
     {
-        $this->requireAdmin();
-        return $this->form(['category' => $this->category()], [], null);
+        $cat = $this->category();
+        if (!$this->canCat($cat, 'create')) {   // jenis yang diminta tidak boleh: pakai jenis pertama yang boleh dibuat
+            foreach (array_keys(DebtService::CATEGORIES) as $k) {
+                if ($this->canCat($k, 'create')) {
+                    $cat = $k;
+                    break;
+                }
+            }
+            $this->needCat($cat, 'create');
+        }
+        return $this->form(['category' => $cat], [], null);
     }
 
     public function edit(string $id): Response
     {
-        $this->requireAdmin();
+        $this->needCat($this->catOf($id), 'edit');
         $d = ctype_digit($id) ? DebtService::find((int) $id) : null;
         if (!$d || $d['voided_at'] !== null) {
             $this->flash('warn', 'Hutang tidak ditemukan atau sudah dibatalkan.');
@@ -130,7 +165,7 @@ final class DebtController extends Controller
 
     public function store(): Response
     {
-        $this->requireAdmin();
+        $this->needCat($this->postedCat() ?? 'usaha', 'create');
         [$d, $e] = DebtService::validate($this->req->post);
         if ($e) {
             return $this->form($this->req->post, $e, null, 422);
@@ -146,7 +181,10 @@ final class DebtController extends Controller
 
     public function update(string $id): Response
     {
-        $this->requireAdmin();
+        $this->needCat($this->catOf($id), 'edit');
+        if (($to = $this->postedCat()) !== null) {
+            $this->needCat($to, 'edit');   // memindahkan ke jenis lain butuh hak ubah di jenis tujuan juga
+        }
         $old = ctype_digit($id) ? DebtService::find((int) $id) : null;
         if (!$old || $old['voided_at'] !== null) {
             $this->flash('warn', 'Hutang tidak ditemukan atau sudah dibatalkan.');
@@ -170,7 +208,7 @@ final class DebtController extends Controller
 
     public function void(string $id): Response
     {
-        $this->requireAdmin();
+        $this->needCat($this->catOf($id), 'delete');
         try {
             DebtService::void((int) $id, (int) $this->user()['id'], $this->req->str('reason'));
             $this->flash('success', 'Hutang dibatalkan (riwayat tetap tersimpan).');
@@ -182,7 +220,7 @@ final class DebtController extends Controller
 
     public function restore(string $id): Response
     {
-        $this->requireAdmin();
+        $this->needCat($this->catOf($id), 'delete');
         try {
             DebtService::restore((int) $id, (int) $this->user()['id']);
             $this->flash('success', 'Hutang dipulihkan.');
@@ -194,7 +232,7 @@ final class DebtController extends Controller
 
     public function linkForecast(string $id): Response
     {
-        $this->requireAdmin();
+        $this->needCat($this->catOf($id), 'edit');
         try {
             LinkService::linkDebt((int) $id, $this->req->int('forecast_id'));
             $this->flash('success', 'Hutang ditautkan ke item Proyeksi.');
@@ -206,7 +244,7 @@ final class DebtController extends Controller
 
     public function unlinkForecast(string $id): Response
     {
-        $this->requireAdmin();
+        $this->needCat($this->catOf($id), 'edit');
         try {
             LinkService::unlinkDebt((int) $id);
             $this->flash('success', 'Tautan ke Proyeksi dilepas.');
@@ -218,7 +256,7 @@ final class DebtController extends Controller
 
     public function deletePayment(string $id, string $pid): Response
     {
-        $this->requireAdmin();
+        $this->needCat($this->catOf($id), 'edit');
         try {
             DebtService::deletePayment((int) $id, (int) $pid);
             $this->flash('success', 'Catatan pembayaran dihapus.');

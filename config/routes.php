@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 /**
  * Daftar rute. Format: [metode, pola, 'Controller@aksi', akses]
- * akses: 'public' (tanpa login) | 'any' (viewer & super_admin) | 'admin' (super_admin saja)
+ * akses: 'public' (tanpa login) | 'any' (semua peran yang dikenal) | 'admin' (super_admin saja)
+ * | 'perm:modul.aksi|modul.aksi' (salah satu hak akses di config/permissions.php: bawaan peran + penyesuaian per pengguna; Super Admin selalu boleh)
  * Rute yang tidak terdaftar di sini otomatis 404; akses tidak terdeklarasi tidak ada (deny by default).
  */
 return [
@@ -23,17 +24,17 @@ return [
     ['GET', '/api/changes', 'DashboardController@changes', 'any'],
 
     // --- transaksi ---
-    ['GET',  '/transactions',              'TransactionController@index',   'any'],
-    ['GET',  '/transactions/new',          'TransactionController@create',  'admin'],
-    ['POST', '/transactions',              'TransactionController@store',   'admin'],
+    ['GET',  '/transactions',              'TransactionController@index',   'perm:transactions.view'],
+    ['GET',  '/transactions/new',          'TransactionController@create',  'perm:transactions.create'],
+    ['POST', '/transactions',              'TransactionController@store',   'perm:transactions.create'],
     ['POST', '/transactions/tutup-bulan',  'TransactionController@tutupBulan', 'admin'],
-    ['GET',  '/api/refs',                  'TransactionController@refs',    'admin'],
-    ['POST', '/api/refs',                  'TransactionController@createRef', 'admin'],
-    ['GET',  '/transactions/{id}',         'TransactionController@show',    'any'],
-    ['GET',  '/transactions/{id}/edit',    'TransactionController@edit',    'admin'],
-    ['POST', '/transactions/{id}',         'TransactionController@update',  'admin'],
-    ['POST', '/transactions/{id}/void',    'TransactionController@void',    'admin'],
-    ['POST', '/transactions/{id}/restore', 'TransactionController@restore', 'admin'],
+    ['GET',  '/api/refs',                  'TransactionController@refs',    'perm:transactions.create|transactions.edit'],
+    ['POST', '/api/refs',                  'TransactionController@createRef', 'perm:transactions.create|transactions.edit'],
+    ['GET',  '/transactions/{id}',         'TransactionController@show',    'perm:transactions.view'],
+    ['GET',  '/transactions/{id}/edit',    'TransactionController@edit',    'perm:transactions.edit'],
+    ['POST', '/transactions/{id}',         'TransactionController@update',  'perm:transactions.edit'],
+    ['POST', '/transactions/{id}/void',    'TransactionController@void',    'perm:transactions.delete'],
+    ['POST', '/transactions/{id}/restore', 'TransactionController@restore', 'perm:transactions.delete'],
 
     // --- rekening & laporan ---
     ['GET', '/accounts',       'AccountsController@index', 'any'],
@@ -41,32 +42,32 @@ return [
     ['GET', '/api/reports',    'ReportController@data',    'any'],
 
     // --- piutang proyek (invoice) ---
-    ['GET',  '/invoices',                'InvoiceController@index',  'any'],
-    ['GET',  '/invoices/new',            'InvoiceController@create', 'admin'],
-    ['GET',  '/invoices/{id}',           'InvoiceController@show',   'any'],
-    ['POST', '/invoices/{id}/link',      'InvoiceController@linkForecast',   'admin'],
-    ['POST', '/invoices/{id}/tx',        'InvoiceController@linkTx',         'admin'],
-    ['POST', '/invoices/{id}/unlink',    'InvoiceController@unlinkForecast', 'admin'],
-    ['POST', '/invoices',                'InvoiceController@store',  'admin'],
-    ['GET',  '/invoices/{id}/edit',      'InvoiceController@edit',   'admin'],
-    ['GET',  '/invoices/{id}/issue',     'InvoiceController@issueForm', 'admin'],
-    ['POST', '/invoices/{id}/issue',     'InvoiceController@issue',  'admin'],
+    ['GET',  '/invoices',                'InvoiceController@index',  'perm:invoice_proyek.view|invoice_lampu.view|invoice_lain.view'],
+    ['GET',  '/invoices/new',            'InvoiceController@create', 'perm:invoice_proyek.create|invoice_lampu.create|invoice_lain.create'],
+    ['GET',  '/invoices/{id}',           'InvoiceController@show',   'perm:invoice_proyek.view|invoice_lampu.view|invoice_lain.view'],
+    ['POST', '/invoices/{id}/link',      'InvoiceController@linkForecast',   'perm:invoice_proyek.edit|invoice_lampu.edit|invoice_lain.edit'],
+    ['POST', '/invoices/{id}/tx',        'InvoiceController@linkTx',         'perm:invoice_proyek.edit|invoice_lampu.edit|invoice_lain.edit'],
+    ['POST', '/invoices/{id}/unlink',    'InvoiceController@unlinkForecast', 'perm:invoice_proyek.edit|invoice_lampu.edit|invoice_lain.edit'],
+    ['POST', '/invoices',                'InvoiceController@store',  'perm:invoice_proyek.create|invoice_lampu.create|invoice_lain.create'],
+    ['GET',  '/invoices/{id}/edit',      'InvoiceController@edit',   'perm:invoice_proyek.edit|invoice_lampu.edit|invoice_lain.edit'],
+    ['GET',  '/invoices/{id}/issue',     'InvoiceController@issueForm', 'perm:invoice_proyek.edit|invoice_lampu.edit|invoice_lain.edit'],
+    ['POST', '/invoices/{id}/issue',     'InvoiceController@issue',  'perm:invoice_proyek.edit|invoice_lampu.edit|invoice_lain.edit'],
     ['POST', '/invoices/{id}/work-status', 'InvoiceController@workStatus', 'admin'],
-    ['POST', '/invoices/{id}',           'InvoiceController@update', 'admin'],
-    ['POST', '/invoices/{id}/delete',    'InvoiceController@delete', 'admin'],
+    ['POST', '/invoices/{id}',           'InvoiceController@update', 'perm:invoice_proyek.edit|invoice_lampu.edit|invoice_lain.edit'],
+    ['POST', '/invoices/{id}/delete',    'InvoiceController@delete', 'perm:invoice_proyek.delete|invoice_lampu.delete|invoice_lain.delete'],
 
     // --- hutang (kewajiban ke supplier/vendor) ---
-    ['GET',  '/debts',                         'DebtController@index',         'any'],
-    ['GET',  '/debts/new',                     'DebtController@create',        'admin'],
-    ['POST', '/debts',                         'DebtController@store',         'admin'],
-    ['GET',  '/debts/{id}',                    'DebtController@show',          'any'],
-    ['GET',  '/debts/{id}/edit',               'DebtController@edit',          'admin'],
-    ['POST', '/debts/{id}',                    'DebtController@update',        'admin'],
-    ['POST', '/debts/{id}/void',               'DebtController@void',          'admin'],
-    ['POST', '/debts/{id}/restore',            'DebtController@restore',       'admin'],
-    ['POST', '/debts/{id}/link',               'DebtController@linkForecast',  'admin'],
-    ['POST', '/debts/{id}/unlink',             'DebtController@unlinkForecast','admin'],
-    ['POST', '/debts/{id}/payments/{pid}/delete', 'DebtController@deletePayment', 'admin'],
+    ['GET',  '/debts',                         'DebtController@index',         'perm:debt_usaha.view|debt_direksi.view|debt_lain.view'],
+    ['GET',  '/debts/new',                     'DebtController@create',        'perm:debt_usaha.create|debt_direksi.create|debt_lain.create'],
+    ['POST', '/debts',                         'DebtController@store',         'perm:debt_usaha.create|debt_direksi.create|debt_lain.create'],
+    ['GET',  '/debts/{id}',                    'DebtController@show',          'perm:debt_usaha.view|debt_direksi.view|debt_lain.view'],
+    ['GET',  '/debts/{id}/edit',               'DebtController@edit',          'perm:debt_usaha.edit|debt_direksi.edit|debt_lain.edit'],
+    ['POST', '/debts/{id}',                    'DebtController@update',        'perm:debt_usaha.edit|debt_direksi.edit|debt_lain.edit'],
+    ['POST', '/debts/{id}/void',               'DebtController@void',          'perm:debt_usaha.delete|debt_direksi.delete|debt_lain.delete'],
+    ['POST', '/debts/{id}/restore',            'DebtController@restore',       'perm:debt_usaha.delete|debt_direksi.delete|debt_lain.delete'],
+    ['POST', '/debts/{id}/link',               'DebtController@linkForecast',  'perm:debt_usaha.edit|debt_direksi.edit|debt_lain.edit'],
+    ['POST', '/debts/{id}/unlink',             'DebtController@unlinkForecast','perm:debt_usaha.edit|debt_direksi.edit|debt_lain.edit'],
+    ['POST', '/debts/{id}/payments/{pid}/delete', 'DebtController@deletePayment', 'perm:debt_usaha.edit|debt_direksi.edit|debt_lain.edit'],
 
     // --- proyeksi ---
     ['GET',  '/forecast',                'ForecastController@index',  'any'],
@@ -113,14 +114,14 @@ return [
     ['POST', '/master/counterparties/{id}/attach', 'MasterController@attachCounterparty', 'admin'],
     ['POST', '/master/parties',          'MasterController@saveParty',    'admin'],
     ['POST', '/master/parties/{id}',     'MasterController@saveParty',    'admin'],
-    ['POST', '/api/parties',             'MasterController@createPartyApi', 'admin'],
-    ['POST', '/api/counterparties',      'MasterController@createCounterpartyApi', 'admin'],
-    ['POST', '/api/categories',        'MasterController@createCategoryApi', 'admin'],
-    ['POST', '/api/projects',            'MasterController@createProjectApi', 'admin'],
-    ['POST', '/api/suppliers',           'MasterController@createSupplierApi', 'admin'],
+    ['POST', '/api/parties',             'MasterController@createPartyApi', 'perm:transactions.create|transactions.edit|debt_usaha.create|debt_usaha.edit|debt_direksi.create|debt_direksi.edit|debt_lain.create|debt_lain.edit|invoice_proyek.create|invoice_proyek.edit|invoice_lampu.create|invoice_lampu.edit|invoice_lain.create|invoice_lain.edit'],
+    ['POST', '/api/counterparties',      'MasterController@createCounterpartyApi', 'perm:transactions.create|transactions.edit|debt_usaha.create|debt_usaha.edit|debt_direksi.create|debt_direksi.edit|debt_lain.create|debt_lain.edit|invoice_proyek.create|invoice_proyek.edit|invoice_lampu.create|invoice_lampu.edit|invoice_lain.create|invoice_lain.edit'],
+    ['POST', '/api/categories',        'MasterController@createCategoryApi', 'perm:transactions.create|transactions.edit'],
+    ['POST', '/api/projects',            'MasterController@createProjectApi', 'perm:transactions.create|transactions.edit|debt_usaha.create|debt_usaha.edit|debt_direksi.create|debt_direksi.edit|debt_lain.create|debt_lain.edit|invoice_proyek.create|invoice_proyek.edit|invoice_lampu.create|invoice_lampu.edit|invoice_lain.create|invoice_lain.edit'],
+    ['POST', '/api/suppliers',           'MasterController@createSupplierApi', 'perm:transactions.create|transactions.edit|debt_usaha.create|debt_usaha.edit|debt_direksi.create|debt_direksi.edit|debt_lain.create|debt_lain.edit'],
     ['POST', '/master/suppliers',        'MasterController@saveSupplier', 'admin'],
     ['POST', '/master/suppliers/{id}',   'MasterController@saveSupplier', 'admin'],
-    ['POST', '/api/products',            'MasterController@createProductApi', 'admin'],
+    ['POST', '/api/products',            'MasterController@createProductApi', 'perm:transactions.create|transactions.edit|invoice_proyek.create|invoice_proyek.edit|invoice_lampu.create|invoice_lampu.edit|invoice_lain.create|invoice_lain.edit'],
     ['POST', '/master/products',         'MasterController@saveProduct',  'admin'],
     ['POST', '/master/products/{id}',    'MasterController@saveProduct',  'admin'],
     ['POST', '/master/opening/{id}',    'MasterController@saveOpening',  'admin'],
@@ -148,6 +149,8 @@ return [
     ['POST', '/users/{id}/role',         'UserController@setRole',       'admin'],
     ['POST', '/users/{id}/status',       'UserController@setStatus',     'admin'],
     ['POST', '/users/{id}/reset',        'UserController@resetPassword', 'admin'],
+    ['GET',  '/users/{id}/edit',         'UserController@edit',          'admin'],
+    ['POST', '/users/{id}/edit',         'UserController@update',        'admin'],
 
     ['GET',  '/settings',                'SettingsController@index',    'admin'],
     ['POST', '/settings',                'SettingsController@save',     'admin'],

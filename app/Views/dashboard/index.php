@@ -75,7 +75,9 @@
   </div>
 </section>
 
+<?php if (can('transactions.view')): ?>
 <section class="card card-flush">
   <div class="card-head"><h2>Transaksi terbaru</h2><a href="<?= e(url('/transactions')) ?>" style="font-size:13px">Lihat semua</a></div>
   <div class="tx-list" id="recent" style="padding:0 18px 10px"><div class="skeleton" style="height:120px"></div></div>
 </section>
+<?php endif; ?>

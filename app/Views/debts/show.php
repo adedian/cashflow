@@ -1,4 +1,4 @@
-<?php /** @var array $d @var array $pays @var ?array $fc @var ?array $link @var array $cand @var bool $isAdmin */
+<?php /** @var array $d @var array $pays @var ?array $fc @var ?array $link @var array $cand @var bool $isAdmin @var bool $canEdit @var bool $canDelete @var bool $canPay */
 $id = (int) $d['id'];
 $void = $d['voided_at'] !== null;
 $m = ['lunas' => ['pill-green', 'Lunas'], 'sebagian' => ['pill-yellow', 'Dibayar Sebagian'], 'belum' => ['pill-red', 'Belum Dibayar']][$d['status']];
@@ -46,12 +46,12 @@ $pct = bccomp((string) $d['amount'], '0', 2) > 0 ? (int) min(100, floor((float) 
 </section>
 
 <section class="card card-flush mt-2" style="max-width:900px">
-  <div class="card-head"><h2>Riwayat pembayaran</h2><?php if ($isAdmin && !$void && bccomp($d['remaining'], '0', 2) > 0): ?><a class="btn btn-sm" href="<?= e(url('/transactions/new?ref=debt:' . $id)) ?>"><svg class="i i-sm"><use href="#i-plus"/></svg>Bayar Hutang melalui Transaksi</a><?php endif; ?></div>
+  <div class="card-head"><h2>Riwayat pembayaran</h2><?php if (!empty($canPay) && !$void && bccomp($d['remaining'], '0', 2) > 0): ?><a class="btn btn-sm" href="<?= e(url('/transactions/new?ref=debt:' . $id)) ?>"><svg class="i i-sm"><use href="#i-plus"/></svg>Bayar Hutang melalui Transaksi</a><?php endif; ?></div>
   <?php if (!$pays): ?>
     <div class="empty"><svg class="i"><use href="#i-card"/></svg><p>Belum ada pembayaran tercatat.</p></div>
   <?php else: ?>
   <div class="table-wrap"><table class="tbl stack">
-    <thead><tr><th>Tanggal</th><th class="r">Nominal</th><th>Transaksi (Mutasi Keluar)</th><th>Rekening</th><th>Catatan</th><th>Dicatat oleh</th><?php if ($isAdmin && !$void): ?><th></th><?php endif; ?></tr></thead>
+    <thead><tr><th>Tanggal</th><th class="r">Nominal</th><th>Transaksi (Mutasi Keluar)</th><th>Rekening</th><th>Catatan</th><th>Dicatat oleh</th><?php if ($canEdit && !$void): ?><th></th><?php endif; ?></tr></thead>
     <tbody>
     <?php foreach ($pays as $p): $pv = $p['tx_void'] !== null; ?>
       <tr<?= $pv ? ' class="voided"' : '' ?>>
@@ -61,7 +61,7 @@ $pct = bccomp((string) $d['amount'], '0', 2) > 0 ? (int) min(100, floor((float) 
         <td data-label="Rekening"><?= e($p['tx_account'] ?? '') ?></td>
         <td data-label="Catatan"><?= e($p['note'] ?? '') ?></td>
         <td data-label="Oleh"><?= e($p['by_name'] ?? '-') ?></td>
-        <?php if ($isAdmin && !$void): ?><td class="nowrap">
+        <?php if ($canEdit && !$void): ?><td class="nowrap">
           <?php if (!$p['transaction_id']): ?>
           <form method="post" action="<?= e(url('/debts/' . $id . '/payments/' . (int) $p['id'] . '/delete')) ?>" style="display:inline" data-confirm="Hapus catatan pembayaran lama <?= e(money($p['amount'])) ?>? Sisa hutang akan bertambah kembali. Tindakan tercatat di audit log.">
             <?= csrf_field() ?><button class="btn btn-ghost btn-sm btn-icon" type="submit" aria-label="Hapus pembayaran" data-no-lock><svg class="i i-sm"><use href="#i-trash"/></svg></button>
@@ -80,11 +80,11 @@ $pct = bccomp((string) $d['amount'], '0', 2) > 0 ? (int) min(100, floor((float) 
     <p class="mb-0">Tertaut ke item Proyeksi <b>#<?= (int) $fc['id'] ?></b> (<?= e($fc['description']) ?>). Proyeksi saat ini mencatat <b><?= e(money($fc['amount'])) ?></b><?= $fc['expected_date'] ? ' per ' . e(fmt_date($fc['expected_date'], 'd/m/Y')) : '' ?> —
       status: <?= $fc['paid_at'] ? '<span class="pill pill-green">sudah dibayar (otomatis dari pelunasan hutang)</span>' : '<span class="pill pill-blue">belum dibayar</span>' ?>.</p>
     <p class="help mt-2 mb-0"><b>Otomatis:</b> setiap pembayaran, perubahan nominal/jatuh tempo, pembatalan, atau penghapusan pembayaran di sini langsung diikuti item Proyeksi (nominal = sisa hutang, tanggal = jatuh tempo, status dibayar) — tanpa sinkron manual. Pengingat hanya muncul sekali. Saldo tidak berubah.</p>
-    <?php if ($isAdmin): ?>
+    <?php if ($canEdit): ?>
     <form method="post" action="<?= e(url('/debts/' . $id . '/unlink')) ?>" class="mt-2" data-confirm="Lepas tautan ke item Proyeksi? Item Proyeksi kembali berdiri sendiri dan akan mengingatkan sendiri." data-confirm-ok="Ya, lepas">
       <?= csrf_field() ?><button class="btn btn-ghost" type="submit" data-no-lock>Lepas tautan</button></form>
     <?php endif; ?>
-  <?php elseif ($isAdmin && !$void): ?>
+  <?php elseif ($canEdit && !$void): ?>
     <p class="help">Belum tertaut. Penautan otomatis berjalan bila uraian dan jatuh tempo sama persis dengan item Proyeksi; atau tautkan manual di sini — setelah itu Proyeksi mengikuti hutang ini secara otomatis.</p>
     <form method="post" action="<?= e(url('/debts/' . $id . '/link')) ?>" class="filters">
       <?= csrf_field() ?>
@@ -100,13 +100,15 @@ $pct = bccomp((string) $d['amount'], '0', 2) > 0 ? (int) min(100, floor((float) 
 </section>
 <div class="mt-3" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;max-width:900px">
   <a class="btn btn-ghost" href="<?= e(url('/debts')) ?>">Ke daftar Hutang</a>
-  <?php if ($isAdmin && !$void): ?>
+  <?php if ($canEdit && !$void): ?>
     <a class="btn btn-ghost" href="<?= e(url('/debts/' . $id . '/edit')) ?>"><svg class="i i-sm"><use href="#i-edit"/></svg>Ubah</a>
+  <?php endif; ?>
+  <?php if ($canDelete && !$void): ?>
     <form method="post" action="<?= e(url('/debts/' . $id . '/void')) ?>" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap" data-confirm="Batalkan hutang ini? Hutang tidak lagi tampil di daftar dan pengingat. Riwayat tetap tersimpan." data-confirm-ok="Ya, batalkan">
       <?= csrf_field() ?><input class="input" name="reason" placeholder="Alasan pembatalan (wajib)" maxlength="255" required style="max-width:280px">
       <button class="btn btn-ghost" type="submit" data-no-lock>Batalkan hutang</button>
     </form>
-  <?php elseif ($isAdmin && $void): ?>
+  <?php elseif ($canDelete && $void): ?>
     <form method="post" action="<?= e(url('/debts/' . $id . '/restore')) ?>"><?= csrf_field() ?><button class="btn btn-ghost" type="submit">Pulihkan</button></form>
   <?php endif; ?>
 </div>

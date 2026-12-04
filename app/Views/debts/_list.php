@@ -51,7 +51,7 @@ $stPill = static function (array $r) use ($loan): string {
           <td data-label="Sisa" class="r num <?= bccomp($r['remaining'], '0', 2) > 0 ? 'neg' : '' ?>"><?= e(money($r['remaining'], false)) ?></td>
           <td data-label="Status" class="nowrap"><?= $r['voided_at'] !== null ? '<span class="pill pill-gray">Dibatalkan</span>' : $stPill($r) ?></td>
           <td data-label="Terhubung" class="c-link"><?= bank_pills($proofs[(int) $r['id']] ?? null, $href, 'Mutasi Keluar') ?></td>
-          <td class="nowrap no-print c-act"><?php if ($isAdmin && $r['voided_at'] === null && bccomp($r['remaining'], '0', 2) > 0): ?><a class="btn btn-sm" href="<?= e(url('/transactions/new?ref=debt:' . (int) $r['id'])) ?>" title="Catat pembayaran lewat menu Transaksi (Mutasi Keluar)">Bayar</a> <?php endif; ?><a class="btn btn-ghost btn-sm" href="<?= e($href) ?>">Detail</a></td>
+          <td class="nowrap no-print c-act"><?php if (!empty($canPay) && $r['voided_at'] === null && bccomp($r['remaining'], '0', 2) > 0): ?><a class="btn btn-sm" href="<?= e(url('/transactions/new?ref=debt:' . (int) $r['id'])) ?>" title="Catat pembayaran lewat menu Transaksi (Mutasi Keluar)">Bayar</a> <?php endif; ?><a class="btn btn-ghost btn-sm" href="<?= e($href) ?>">Detail</a></td>
         </tr>
       <?php endforeach; ?>
       </tbody>

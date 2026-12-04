@@ -27,6 +27,16 @@ final class ExportController extends Controller
         if (!$admin && setting('viewer_can_export', '1') !== '1') {
             throw new HttpException('Cetak/unduh dinonaktifkan untuk peran Anda.', 403);
         }
+        // dokumen berisi data modul yang berizin: wajib boleh MELIHAT modul itu (hutang/piutang menurut jenis pada query)
+        $need = match ($doc) {
+            'transaksi', 'bukti' => 'transactions.view',
+            'hutang' => 'debt_' . \App\Controllers\DebtController::filtersFrom($this->req)['category'] . '.view',
+            'piutang' => 'invoice_' . (in_array($this->req->str('kind'), ['lampu', 'lain'], true) ? $this->req->str('kind') : 'proyek') . '.view',
+            default => null,
+        };
+        if ($need !== null && !$this->can($need)) {
+            throw new HttpException('Anda tidak memiliki hak akses untuk dokumen ini.', 403);
+        }
     }
 
     private function format(): string

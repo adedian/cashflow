@@ -14,6 +14,20 @@ abstract class Controller
         return Auth::user() ?? [];
     }
 
+    /** Hak akses pengguna saat ini ("modul.aksi", lihat config/permissions.php). */
+    protected function can(string $key): bool
+    {
+        return Permissions::can(Auth::user(), $key);
+    }
+
+    /** Tolak (403) bila pengguna tidak punya hak akses $key. */
+    protected function need(string $key): void
+    {
+        if (!$this->can($key)) {
+            throw new HttpException('Anda tidak memiliki hak akses untuk tindakan ini.', 403);
+        }
+    }
+
     protected function view(string $template, array $data = [], ?string $layout = 'layouts/app'): Response
     {
         $data += [
