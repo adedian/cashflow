@@ -46,7 +46,7 @@ final class TransactionController extends Controller
         if (!empty($f['flagged'])) {
             $base['flagged'] = '1';
         }
-        unset($base['tutup']);   // status "Tutup bulan" dibawa cookie, bukan query tautan
+        unset($base['tutup'], $base['tutupLock']);   // status "Tutup bulan" disimpan di server (app_settings), bukan query tautan
         $data = [
             'res' => $res, 'f' => $f, 'sort' => $sort, 'page' => $page, 'pages' => $pages, 'perPage' => self::PER_PAGE,
             'base' => $base, 'isAdmin' => $this->isAdmin(), 'includeVoid' => $includeVoid,
@@ -251,13 +251,26 @@ final class TransactionController extends Controller
         return $this->redirect('/transactions/' . (int) $id);
     }
 
-    /** Aktif/nonaktifkan "Tutup bulan" untuk SEMUA akun (hanya Super Admin; JSON). Viewer mengikuti otomatis di daftar Transaksi & ekspor. */
+    /** Pratinjau kode bukti otomatis untuk formulir (JSON): ?account=&date=&dir=in|out. Nomor final ditetapkan saat menyimpan. */
+    public function voucherNext(): Response
+    {
+        $this->releaseSession();
+        $acc = Db::one('SELECT voucher_prefix_in, voucher_prefix_out FROM accounts WHERE id = ? AND is_active = 1', [$this->req->int('account')]);
+        $date = Filters::date($this->req->str('date')) ?? date('Y-m-d');
+        $dir = $this->req->str('dir') === 'in' ? 'in' : 'out';
+        if (!$acc) {
+            return $this->json(['ok' => true, 'code' => null]);
+        }
+        return $this->json(['ok' => true, 'code' => \App\Services\VoucherCode::preview('transactions', \App\Services\VoucherCode::prefixFor($acc, $dir), $date)]);
+    }
+
+    /** Aktif/nonaktifkan "Tutup bulan" untuk SEMUA akun kecuali Super Admin (hanya Super Admin yang mengubahnya; JSON). Viewer & Accounting mengikuti otomatis di daftar Transaksi, Kas Kecil, Jurnal & ekspor. */
     public function tutupBulan(): Response
     {
         $on = $this->req->str('on') === '1';
         if ($on !== Filters::tutupAktif()) {
             \App\Models\Setting::set(Filters::TUTUP_KEY, $on ? '1' : '0');
-            Audit::log($on ? 'tutup_bulan_on' : 'tutup_bulan_off', 'setting', Filters::TUTUP_KEY, $on ? 'Tutup bulan diaktifkan (berlaku untuk semua akun)' : 'Tutup bulan dinonaktifkan');
+            Audit::log($on ? 'tutup_bulan_on' : 'tutup_bulan_off', 'setting', Filters::TUTUP_KEY, $on ? 'Tutup bulan diaktifkan (berlaku untuk semua akun kecuali Super Admin)' : 'Tutup bulan dinonaktifkan');
         }
         return $this->json(['ok' => true, 'on' => $on]);
     }

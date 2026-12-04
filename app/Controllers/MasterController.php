@@ -191,7 +191,9 @@ final class MasterController extends Controller
         $hint = $no !== null ? substr($no, -4) : (preg_replace('/\D/', '', $this->name('acct_hint', 8)) ?: null);
         $show = $this->req->bool('show_on_dashboard') ? 1 : 0;
         $vsee = $this->req->bool('viewer_can_see_no') ? 1 : 0;
-        $info = ['bank_name' => $bank, 'account_holder' => $holder, 'account_no' => $no, 'show_on_dashboard' => $show, 'viewer_can_see_no' => $vsee];
+        // awalan kode bukti otomatis (BM/BK bila kosong); 1–10 huruf/angka
+        $info = ['bank_name' => $bank, 'account_holder' => $holder, 'account_no' => $no, 'show_on_dashboard' => $show, 'viewer_can_see_no' => $vsee,
+            'voucher_prefix_in' => \App\Services\VoucherCode::cleanPrefix($this->req->str('voucher_prefix_in')), 'voucher_prefix_out' => \App\Services\VoucherCode::cleanPrefix($this->req->str('voucher_prefix_out'))];
         Db::tx(function () use ($id, $name, $limit, $hint, $sort, $info) {
             if ($id === '') {
                 $code = strtoupper(preg_replace('/[^A-Za-z0-9-]/', '', $this->name('code', 20)));

@@ -1214,3 +1214,17 @@ table.tbl.tx, .tbl.tx th, .tbl.tx td, .tbl.tx td .sub, .tbl.tx td .pill, .tbl.tx
 .perm-table td[rowspan] { vertical-align: top; background: #fafbff; }
 .perm-table tr.perm-diff td { background: var(--yellow-bg); }
 .perm-table input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--blue); }
+
+/* Kas Kecil & Jurnal (5 Des 2026) */
+.jl-head, .jl-row { display: grid; grid-template-columns: minmax(220px, 2fr) 150px 150px minmax(160px, 1.4fr) 40px; gap: 8px; align-items: start; }
+.jl-head { font-size: 11.5px; text-transform: uppercase; letter-spacing: .3px; color: var(--muted); font-weight: 600; padding: 0 2px; }
+.jl-head .r { text-align: right; }
+#jlRows { display: flex; flex-direction: column; gap: 8px; margin: 6px 0; }
+.jl-total { margin-top: 8px; font-size: 13px; }
+.jr-tbl .jr-entry + .jr-entry tr:first-child td { border-top: 6px solid var(--bg, #f4f6fb); }
+.jr-tbl tr.jr-line td { padding-top: 4px; padding-bottom: 4px; border-bottom: 0; }
+.jr-tbl tfoot td { border-top: 2px solid var(--line); }
+@media (max-width: 760px) {
+  .jl-head { display: none; }
+  .jl-row { grid-template-columns: 1fr; }
+}

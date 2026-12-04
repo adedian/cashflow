@@ -91,6 +91,23 @@
     }
   }
 
+  /* --- formulir: pratinjau Kode bukti otomatis (hanya transaksi baru / yang belum berkode); nomor pasti ditetapkan server saat simpan --- */
+  (function () {
+    var vc = document.getElementById('voucher_code');
+    if (!vc || vc.getAttribute('data-vc-preview') !== '1') return;
+    var acc = document.getElementById('account_id'), dt = document.getElementById('tx_date'), timer = null;
+    var curDir = function () { var d = document.querySelector('input[name="direction"]:checked'); return d ? d.value : ''; };
+    var refresh = function () {
+      if (!acc || !acc.value || !dt || !dt.value || !curDir()) { vc.value = ''; return; }
+      H.api('/api/voucher-next?account=' + encodeURIComponent(acc.value) + '&date=' + encodeURIComponent(dt.value) + '&dir=' + curDir()).then(function (j) { vc.value = (j && j.ok && j.code) ? j.code : ''; });
+    };
+    var later = function () { clearTimeout(timer); timer = setTimeout(refresh, 150); };
+    if (acc) { acc.addEventListener('change', later); }
+    if (dt) { dt.addEventListener('change', later); dt.addEventListener('input', later); }
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="direction"]'), function (r) { r.addEventListener('change', later); });
+    refresh();
+  })();
+
   /* --- formulir: uraian banyak baris (uraian + jumlah), total otomatis. Server memvalidasi ulang. --- */
   var num = function (v) { v = String(v || '').replace(/Rp|\s/g, ''); if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(v)) v = v.replace(/\./g, '').replace(',', '.'); else v = v.replace(',', '.'); var f = parseFloat(v); return isNaN(f) ? null : f; };
   var onLinesChange = null;       // diisi blok No. Invoice/PO (cek sisa terhadap total)

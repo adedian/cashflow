@@ -10,10 +10,22 @@ final class Filters
 {
     public const TUTUP_KEY = 'tutup_bulan';
 
-    /** Status "Tutup bulan" berlaku untuk semua akun (disimpan di app_settings, bukan cookie per-browser). */
+    /** Status "Tutup bulan" (disimpan di app_settings, bukan cookie per-browser): saklar GLOBAL yang hanya diubah Super Admin. */
     public static function tutupAktif(): bool
     {
         return \App\Models\Setting::get(self::TUTUP_KEY, '0') === '1';
+    }
+
+    /** Apakah penutupan berlaku untuk pengguna saat ini: semua akun KECUALI Super Admin (Viewer, Accounting, dst. ikut tertutup). */
+    public static function tutupBerlaku(): bool
+    {
+        return self::tutupAktif() && !is_admin();
+    }
+
+    /** Periode yang dipaksakan Tutup bulan: tanggal 1 bulan berjalan s.d. hari ini (zona waktu aplikasi). @return array{0:string,1:string} */
+    public static function tutupPeriode(): array
+    {
+        return [date('Y-m-01'), date('Y-m-d')];
     }
 
     public static function date(?string $v): ?string
@@ -54,11 +66,12 @@ final class Filters
             [$from, $to] = [$to, $from];
         }
         // "Tutup bulan": pengaturan GLOBAL (app_settings.tutup_bulan), hanya Super Admin yang dapat mengubahnya lewat kotak centang di daftar
-        // Transaksi. Bila aktif, semua akun (termasuk Viewer) dipaksa melihat periode tanggal 1 bulan berjalan s.d. hari ini (zona waktu aplikasi).
+        // Transaksi. Bila aktif, semua akun KECUALI Super Admin (Viewer, Accounting) dipaksa melihat periode tanggal 1 bulan berjalan s.d. hari ini.
+        // Super Admin tidak dibatasi (kotak centangnya tetap tampil sesuai status global).
         $tutup = self::tutupAktif();
-        if ($tutup) {
-            $from = date('Y-m-01');
-            $to = date('Y-m-d');
+        $lock = self::tutupBerlaku();
+        if ($lock) {
+            [$from, $to] = self::tutupPeriode();
         }
         $dir = $r->str('dir');
         $kind = $r->str('kind');
@@ -69,7 +82,7 @@ final class Filters
             'dir' => in_array($dir, ['in', 'out'], true) ? $dir : '',
             'kind' => in_array($kind, ['pendapatan', 'biaya', 'pajak', 'pembiayaan', 'transfer', 'lainnya'], true) ? $kind : '',
             'party' => mb_substr(trim($r->str('party')), 0, 190),
-            'q' => $q, 'flagged' => $r->str('flagged') === '1', 'tutup' => $tutup,
+            'q' => $q, 'flagged' => $r->str('flagged') === '1', 'tutup' => $tutup, 'tutupLock' => $lock,
             'status' => in_array($r->str('status'), ['komplit', 'belum'], true) ? $r->str('status') : '',   // status data: komplit | belum (belum komplit)
         ];
     }

@@ -94,6 +94,8 @@ $showLimit = $isEdit && ($edit['kind'] === 'facility' || $edit['credit_limit'] !
     <div class="field"><label for="abn">Nama bank</label><input class="input" id="abn" name="bank_name" maxlength="80" placeholder="mis. BCA" value="<?= e($val('bank_name')) ?>"></div>
     <div class="field"><label for="aho">Nama pemilik rekening</label><input class="input" id="aho" name="account_holder" maxlength="120" value="<?= e($val('account_holder')) ?>"></div>
     <div class="field"><label for="ano">Nomor rekening</label><input class="input num" id="ano" name="account_no" maxlength="40" inputmode="numeric" autocomplete="off" value="<?= e($val('account_no')) ?>"></div>
+    <div class="field"><label for="avi">Awalan kode bukti — Mutasi Masuk</label><input class="input" id="avi" name="voucher_prefix_in" maxlength="10" placeholder="BM" autocomplete="off" value="<?= e($val('voucher_prefix_in')) ?>"></div>
+    <div class="field"><label for="avo">Awalan kode bukti — Mutasi Keluar</label><input class="input" id="avo" name="voucher_prefix_out" maxlength="10" placeholder="BK" autocomplete="off" value="<?= e($val('voucher_prefix_out')) ?>"></div>
     <?php if ($isEdit): ?>
     <div class="field"><label for="aso">Urutan</label><input class="input" id="aso" name="sort_order" inputmode="numeric" value="<?= (int) $edit['sort_order'] ?>"></div>
     <?php endif; ?>
@@ -105,6 +107,7 @@ $showLimit = $isEdit && ($edit['kind'] === 'facility' || $edit['credit_limit'] !
       <button class="btn" type="submit"><?= $isEdit ? 'Simpan perubahan' : 'Tambah rekening' ?></button>
       <?php if ($isEdit): ?><a class="btn btn-ghost" href="<?= e(url('/master?tab=accounts')) ?>">Batal</a><?php endif; ?></div></div>
   </form>
+  <p class="help mt-1 mb-0">Kode bukti transaksi dibuat otomatis: <b>awalan + bulan/nomor urut</b> (mis. <b>BK 12/05</b>). Awalan per rekening &amp; jenis diatur di atas; kosong = BM (masuk) / BK (keluar). Nomor urut berulang tiap bulan.</p>
   <p class="help mt-1 mb-0">Nomor rekening, bank, dan pemilik bersifat opsional dan hanya tampil di dashboard bila diisi. Saldo awal & tanggalnya diubah di tab <a href="<?= e(url('/master?tab=opening')) ?>">Saldo Awal</a>.<?= $isEdit ? ' Kode, jenis, dan perhitungan saldo tidak dapat diubah setelah rekening dibuat.' : '' ?></p>
 </section>
 <section class="card card-flush">

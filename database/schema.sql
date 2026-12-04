@@ -54,6 +54,9 @@ CREATE TABLE IF NOT EXISTS accounts (
   show_on_dashboard TINYINT(1) NOT NULL DEFAULT 1,
   viewer_can_see_no TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1 = Viewer boleh melihat nomor lengkap',
   sort_order     SMALLINT NOT NULL DEFAULT 0,
+  voucher_prefix_in  VARCHAR(10) NULL COMMENT 'awalan kode bukti otomatis untuk mutasi masuk (kosong = BM)',
+  voucher_prefix_out VARCHAR(10) NULL COMMENT 'awalan kode bukti otomatis untuk mutasi keluar (kosong = BK)',
+  coa_id          INT UNSIGNED NULL COMMENT 'akun jurnal (coa_accounts.id) untuk rekening ini',
   is_active       TINYINT(1) NOT NULL DEFAULT 1,
   created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -65,6 +68,7 @@ CREATE TABLE IF NOT EXISTS categories (
   id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
   name       VARCHAR(120) NOT NULL,
   kind       ENUM('pendapatan','biaya','pajak','pembiayaan','transfer','lainnya') NOT NULL,
+  coa_id     INT UNSIGNED NULL COMMENT 'akun lawan jurnal untuk kategori ini',
   is_active  TINYINT(1) NOT NULL DEFAULT 1,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -494,7 +498,93 @@ CREATE TABLE IF NOT EXISTS app_settings (
   PRIMARY KEY (k)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Daftar Akun (COA) untuk Jurnal; pemetaan rekening → akun (accounts.coa_id) & kategori → akun lawan (categories.coa_id)
+CREATE TABLE IF NOT EXISTS coa_accounts (
+  id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  code       VARCHAR(20)  NOT NULL,
+  name       VARCHAR(160) NOT NULL,
+  type       ENUM('asset','liability','equity','revenue','expense') NOT NULL,
+  is_system  TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = akun bawaan sistem (kode tidak dapat diubah / tidak dapat dihapus)',
+  is_active  TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_coa_code (code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Kas Kecil: buku kas terpisah dari rekening bank (saldo = saldo awal di app_settings + masuk − keluar)
+CREATE TABLE IF NOT EXISTS petty_cash_entries (
+  id                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  entry_date        DATE NOT NULL,
+  kind              ENUM('topup','expense','other_in') NOT NULL COMMENT 'topup = isi ulang dari bank; expense = pengeluaran; other_in = penerimaan lain',
+  voucher_code      VARCHAR(30) NULL,
+  description       VARCHAR(500) NOT NULL,
+  counterparty      VARCHAR(255) NULL COMMENT 'penerima / pengambil / penyetor',
+  category_id       INT UNSIGNED NULL,
+  project_id        INT UNSIGNED NULL,
+  amount            DECIMAL(18,2) NOT NULL,
+  source_account_id INT UNSIGNED NULL COMMENT 'topup: rekening bank sumber',
+  transaction_id    BIGINT UNSIGNED NULL COMMENT 'topup: transaksi bank yang dibuat otomatis',
+  note              VARCHAR(500) NULL,
+  created_by        INT UNSIGNED NULL,
+  updated_by        INT UNSIGNED NULL,
+  created_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  voided_at         DATETIME NULL,
+  voided_by         INT UNSIGNED NULL,
+  void_reason       VARCHAR(255) NULL,
+  PRIMARY KEY (id),
+  KEY ix_pce_date (entry_date, id),
+  KEY ix_pce_tx (transaction_id),
+  KEY ix_pce_code (voucher_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Jurnal manual (jurnal otomatis dibentuk dari Transaksi & Kas Kecil saat dibaca, tidak disimpan)
+CREATE TABLE IF NOT EXISTS journal_entries (
+  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  entry_date   DATE NOT NULL,
+  voucher_code VARCHAR(30) NULL,
+  description  VARCHAR(500) NOT NULL,
+  created_by   INT UNSIGNED NULL,
+  updated_by   INT UNSIGNED NULL,
+  created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  voided_at    DATETIME NULL,
+  voided_by    INT UNSIGNED NULL,
+  void_reason  VARCHAR(255) NULL,
+  PRIMARY KEY (id),
+  KEY ix_je_date (entry_date, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS journal_lines (
+  id       BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  entry_id BIGINT UNSIGNED NOT NULL,
+  line_no  SMALLINT UNSIGNED NOT NULL,
+  coa_id   INT UNSIGNED NOT NULL,
+  debit    DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+  credit   DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+  memo     VARCHAR(255) NULL,
+  PRIMARY KEY (id),
+  KEY ix_jl_entry (entry_id, line_no),
+  KEY ix_jl_coa (coa_id),
+  CONSTRAINT fk_jl_entry FOREIGN KEY (entry_id) REFERENCES journal_entries(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;
+
+INSERT IGNORE INTO coa_accounts (code, name, type, is_system) VALUES
+  ('1-1100', 'Kas Kecil',                              'asset',     1),
+  ('1-1200', 'Piutang Usaha',                          'asset',     0),
+  ('1-9000', 'Transfer Antar Rekening / Dana Transit', 'asset',     0),
+  ('2-1100', 'Hutang Usaha',                           'liability', 0),
+  ('2-2000', 'Hutang Bank / Pembiayaan',               'liability', 0),
+  ('3-1000', 'Modal',                                  'equity',    0),
+  ('3-9000', 'Saldo Awal',                             'equity',    1),
+  ('4-1000', 'Pendapatan',                             'revenue',   0),
+  ('6-1000', 'Beban Operasional',                      'expense',   0),
+  ('6-2000', 'Beban Pajak',                            'expense',   0),
+  ('6-9000', 'Pendapatan / Beban Lain-lain',           'expense',   0),
+  ('9-9999', 'Belum Dipetakan (akun sementara)',       'asset',     1);
 
 -- nilai awal non-sensitif (bukan data dummy)
 INSERT IGNORE INTO data_versions (scope, version) VALUES

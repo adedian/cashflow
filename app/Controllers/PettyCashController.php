@@ -1,0 +1,192 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Core\Controller;
+use App\Core\Db;
+use App\Core\HttpException;
+use App\Core\Page;
+use App\Core\Response;
+use App\Models\Lookup;
+use App\Models\Setting;
+use App\Services\Audit;
+use App\Services\Filters;
+use App\Services\PettyCashService;
+use App\Services\VoucherCode;
+use RuntimeException;
+
+/** Menu Kas Kecil: buku kas terpisah dari bank. Hak akses: petty_cash.view/create/edit/delete (config/permissions.php); saldo awal khusus Super Admin. */
+final class PettyCashController extends Controller
+{
+    private function isAdmin(): bool
+    {
+        return ($this->user()['role'] ?? '') === 'super_admin';
+    }
+
+    /* ---------------- buku kas kecil ---------------- */
+    public function index(): Response
+    {
+        $from = Filters::date($this->req->str('from')) ?? date('Y-m-01');
+        $to = Filters::date($this->req->str('to')) ?? date('Y-m-d');
+        if ($from > $to) {
+            [$from, $to] = [$to, $from];
+        }
+        $lock = Filters::tutupBerlaku();   // Tutup bulan: semua akun kecuali Super Admin hanya melihat 1 bulan berjalan s.d. hari ini
+        if ($lock) {
+            [$from, $to] = Filters::tutupPeriode();
+        }
+        $kind = $this->req->str('kind');
+        $kind = isset(PettyCashService::KINDS[$kind]) ? $kind : '';
+        $q = mb_substr($this->req->str('q'), 0, 100);
+        $includeVoid = $this->isAdmin() && $this->req->str('void') === '1';
+        $book = PettyCashService::book($from, $to, $kind, $q, $includeVoid);
+        [$open, $openDate] = PettyCashService::opening();
+        $actions = $this->can('petty_cash.create') ? '<a class="btn btn-orange" href="' . e(url('/petty-cash/new')) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah catatan</a>' : '';
+        Page::set(['title' => 'Kas Kecil', 'subtitle' => 'Buku kas kecil: pengeluaran, isi ulang dari bank, dan saldo kas', 'actions' => $actions, 'scripts' => ['petty.js']]);
+        return $this->view('petty/index', [
+            'book' => $book, 'from' => $from, 'to' => $to, 'kind' => $kind, 'q' => $q, 'includeVoid' => $includeVoid, 'lock' => $lock,
+            'balance' => PettyCashService::balance(), 'open' => $open, 'openDate' => $openDate, 'isAdmin' => $this->isAdmin(),
+            'canCreate' => $this->can('petty_cash.create'),
+        ]);
+    }
+
+    /* ---------------- detail ---------------- */
+    private function load(int $id): array
+    {
+        $e = Db::one(
+            'SELECT e.*, c.name AS category_name, p.name AS project_name, a.name AS source_name, t.voucher_code AS tx_code, t.voided_at AS tx_void,
+                    uc.full_name AS created_name, uv.full_name AS voided_name
+             FROM petty_cash_entries e LEFT JOIN categories c ON c.id = e.category_id LEFT JOIN projects p ON p.id = e.project_id
+             LEFT JOIN accounts a ON a.id = e.source_account_id LEFT JOIN transactions t ON t.id = e.transaction_id
+             LEFT JOIN users uc ON uc.id = e.created_by LEFT JOIN users uv ON uv.id = e.voided_by WHERE e.id = ?',
+            [$id]
+        );
+        if (!$e) {
+            throw new HttpException('Catatan kas kecil tidak ditemukan.', 404);
+        }
+        return $e;
+    }
+
+    public function show(string $id): Response
+    {
+        $e = $this->load((int) $id);
+        $actions = '<a class="btn btn-light" href="' . e(url('/petty-cash')) . '">Kembali</a>';
+        if ($this->can('petty_cash.edit') && $e['voided_at'] === null) {
+            $actions .= '<a class="btn btn-orange" href="' . e(url('/petty-cash/' . (int) $e['id'] . '/edit')) . '"><svg class="i i-sm"><use href="#i-edit"/></svg>Ubah</a>';
+        }
+        Page::set(['title' => 'Detail kas kecil', 'subtitle' => ($e['voucher_code'] ?: '-') . ' · ' . fmt_date($e['entry_date']), 'actions' => $actions]);
+        return $this->view('petty/show', ['e' => $e, 'canDelete' => $this->can('petty_cash.delete'), 'isAdmin' => $this->isAdmin()]);
+    }
+
+    /* ---------------- tambah / ubah ---------------- */
+    private function form(array $t, array $errors, ?int $id, int $status = 200): Response
+    {
+        Page::set(['title' => $id ? 'Ubah catatan kas kecil' : 'Tambah catatan kas kecil', 'subtitle' => 'Kode bukti dibuat otomatis (KK = keluar, KM = masuk)', 'scripts' => ['petty.js']]);
+        $r = $this->view('petty/form', ['t' => $t, 'errors' => $errors, 'id' => $id, 'accounts' => Lookup::accounts(), 'categories' => Lookup::categories(), 'projects' => Lookup::projects(), 'balance' => PettyCashService::balance()]);
+        return $status === 200 ? $r : new Response($r->body, $status, $r->headers);
+    }
+
+    public function create(): Response
+    {
+        $kind = $this->req->str('kind');
+        return $this->form(['kind' => isset(PettyCashService::KINDS[$kind]) ? $kind : 'expense', 'entry_date' => date('Y-m-d')], [], null);
+    }
+
+    public function store(): Response
+    {
+        [$d, $err] = PettyCashService::validate($this->req->post);
+        if ($err) {
+            return $this->form($this->req->post, $err, null, 422);
+        }
+        try {
+            $id = PettyCashService::create($d, (int) $this->user()['id']);
+        } catch (\Throwable $e) {
+            app_log('petty create gagal: ' . $e->getMessage());
+            return $this->form($this->req->post, ['_' => $this->safeMessage($e, 'Catatan gagal disimpan. Tidak ada data yang berubah. Silakan coba lagi.')], null, 500);
+        }
+        $this->flash('success', $d['kind'] === 'topup' ? 'Isi ulang tersimpan dan transaksi bank keluar dibuat otomatis.' : 'Catatan kas kecil tersimpan.');
+        return $this->redirect('/petty-cash/' . $id);
+    }
+
+    public function edit(string $id): Response
+    {
+        $e = $this->load((int) $id);
+        if ($e['voided_at'] !== null) {
+            $this->flash('error', 'Catatan dibatalkan tidak dapat diubah. Pulihkan terlebih dahulu.');
+            return $this->redirect('/petty-cash/' . (int) $id);
+        }
+        $e['amount'] = money($e['amount'], false);
+        return $this->form($e, [], (int) $id);
+    }
+
+    public function update(string $id): Response
+    {
+        $old = $this->load((int) $id);
+        [$d, $err] = PettyCashService::validate($this->req->post, $old);
+        if ($err) {
+            return $this->form($this->req->post + ['kind' => $old['kind']], $err, (int) $id, 422);
+        }
+        try {
+            PettyCashService::update((int) $id, $d, (int) $this->user()['id']);
+        } catch (RuntimeException $e) {
+            return $this->form($this->req->post + ['kind' => $old['kind']], ['_' => $this->safeMessage($e)], (int) $id, 409);
+        }
+        $this->flash('success', 'Perubahan tersimpan.');
+        return $this->redirect('/petty-cash/' . (int) $id);
+    }
+
+    public function void(string $id): Response
+    {
+        try {
+            PettyCashService::void((int) $id, (int) $this->user()['id'], $this->req->str('reason'));
+            $this->flash('success', 'Catatan dibatalkan (tidak lagi dihitung dalam saldo). Riwayat tetap tersimpan.');
+        } catch (RuntimeException $e) {
+            $this->flash('error', $this->safeMessage($e));
+        }
+        return $this->redirect('/petty-cash/' . (int) $id);
+    }
+
+    public function restore(string $id): Response
+    {
+        try {
+            PettyCashService::restore((int) $id, (int) $this->user()['id']);
+            $this->flash('success', 'Catatan dipulihkan.');
+        } catch (RuntimeException $e) {
+            $this->flash('error', $this->safeMessage($e));
+        }
+        return $this->redirect('/petty-cash/' . (int) $id);
+    }
+
+    /** Saldo awal kas kecil (Super Admin). */
+    public function saveOpening(): Response
+    {
+        $amount = parse_amount($this->req->str('opening_balance') === '' ? '0' : $this->req->str('opening_balance'), true);
+        $date = Filters::date($this->req->str('opening_date'));
+        if ($amount === null || $date === null || bccomp($amount, '9999999999999.99', 2) > 0) {
+            $this->flash('error', 'Saldo awal harus berupa nominal valid dan tanggalnya wajib diisi.');
+            return $this->redirect('/petty-cash');
+        }
+        [$oa, $od] = PettyCashService::opening();
+        Db::tx(function () use ($amount, $date, $oa, $od) {
+            Setting::set('petty_opening_balance', $amount);
+            Setting::set('petty_opening_date', $date);
+            Audit::log('petty_opening', 'setting', 'petty_opening_balance', 'Saldo awal kas kecil ' . money($amount) . ' per ' . $date, ['balance' => $oa, 'date' => $od], ['balance' => $amount, 'date' => $date]);
+            \App\Services\Version::bump('transactions');
+        });
+        $this->flash('success', 'Saldo awal kas kecil tersimpan.');
+        return $this->redirect('/petty-cash');
+    }
+
+    /** Pratinjau kode bukti otomatis (JSON): ?kind=&date= */
+    public function voucherNext(): Response
+    {
+        $this->releaseSession();
+        $kind = $this->req->str('kind');
+        if (!isset(PettyCashService::KINDS[$kind])) {
+            return $this->json(['ok' => true, 'code' => null]);
+        }
+        $date = Filters::date($this->req->str('date')) ?? date('Y-m-d');
+        return $this->json(['ok' => true, 'code' => VoucherCode::preview('petty_cash_entries', PettyCashService::isIn($kind) ? PettyCashService::PREFIX_IN : PettyCashService::PREFIX_OUT, $date)]);
+    }
+}

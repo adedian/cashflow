@@ -73,7 +73,9 @@ final class TransactionService
         }
 
         $lim = static fn(string $k, int $n) => mb_substr(trim((string) ($in[$k] ?? '')), 0, $n);
-        $d['voucher_code'] = $lim('voucher_code', 30) ?: null;
+        // Kode bukti OTOMATIS (VoucherCode): formulir tidak lagi mengirimnya. Kiriman eksplisit (pemanggil lama/uji) tetap dihormati; bila kosong,
+        // kode tersimpan dipertahankan (ubah), atau dibuat saat simpan (create/update memanggil assignCode bila masih kosong).
+        $d['voucher_code'] = $lim('voucher_code', 30) ?: (($existing['voucher_code'] ?? '') !== '' ? (string) $existing['voucher_code'] : null);
         $d['counterparty'] = PartyService::clean((string) ($in['counterparty'] ?? '')) ?: null;
         // "Data belum komplit": kotak centang pada formulir (hidden 0 + checkbox 1). Kiriman tanpa field (pemanggil lama) mempertahankan nilai tersimpan.
         $d['incomplete'] = array_key_exists('incomplete', $in) ? (!empty($in['incomplete']) && (string) $in['incomplete'] !== '0' ? 1 : 0) : (int) ($existing['incomplete'] ?? 0);
@@ -354,22 +356,36 @@ final class TransactionService
         if ($refs === null && $ref !== null) {
             $refs = $ref;   // pemanggil lama: satu referensi (string) untuk seluruh transaksi
         }
-        return (int) Db::tx(function () use ($d, $lines, $userId, $idemKey, $refs, $confirmDup) {
-            $seq = (int) Db::val('SELECT COALESCE(MAX(seq), 0) + 1 FROM transactions WHERE account_id = ?', [$d['account_id']]);
-            if (($d['counterparty'] ?? null) !== null) {
-                PartyService::ensure($d['counterparty']);
-            }
-            $id = Db::insert('transactions', $d + ['seq' => $seq, 'idem_key' => $idemKey, 'created_by' => $userId]);
-            if ($lines !== null) {
-                self::saveLines($id, $lines);
-            }
-            Audit::log('tx_create', 'transaction', (string) $id, self::summaryLine($d), null, $d + ($lines !== null ? ['uraian' => self::linesText($lines)] : []));
-            if ($refs !== null && $refs !== []) {
-                TxLinkService::sync($id, $d, $refs, $userId, $confirmDup);   // LinkError -> seluruh penyimpanan dibatalkan
-            }
-            Version::bump('transactions');
-            return $id;
-        });
+        $lock = ($d['voucher_code'] ?? null) === null ? VoucherCode::lock('transactions') : null;   // nomor bukti dihitung di bawah kunci agar tak ganda
+        try {
+            return (int) Db::tx(function () use ($d, $lines, $userId, $idemKey, $refs, $confirmDup) {
+                $seq = (int) Db::val('SELECT COALESCE(MAX(seq), 0) + 1 FROM transactions WHERE account_id = ?', [$d['account_id']]);
+                if (($d['counterparty'] ?? null) !== null) {
+                    PartyService::ensure($d['counterparty']);
+                }
+                $d['voucher_code'] = $d['voucher_code'] ?? self::newCode($d);
+                $id = Db::insert('transactions', $d + ['seq' => $seq, 'idem_key' => $idemKey, 'created_by' => $userId]);
+                if ($lines !== null) {
+                    self::saveLines($id, $lines);
+                }
+                Audit::log('tx_create', 'transaction', (string) $id, self::summaryLine($d), null, $d + ($lines !== null ? ['uraian' => self::linesText($lines)] : []));
+                if ($refs !== null && $refs !== []) {
+                    TxLinkService::sync($id, $d, $refs, $userId, $confirmDup);   // LinkError -> seluruh penyimpanan dibatalkan
+                }
+                Version::bump('transactions');
+                return $id;
+            });
+        } finally {
+            VoucherCode::unlock($lock);
+        }
+    }
+
+    /** Kode bukti otomatis untuk data transaksi bersih $d (rekening, tanggal, arah). */
+    public static function newCode(array $d): string
+    {
+        $acc = Db::one('SELECT voucher_prefix_in, voucher_prefix_out FROM accounts WHERE id = ?', [(int) $d['account_id']]);
+        $dir = bccomp((string) ($d['debit'] ?? '0'), '0', 2) !== 0 ? 'in' : 'out';
+        return VoucherCode::next('transactions', VoucherCode::prefixFor($acc, $dir), (string) $d['tx_date']);
     }
 
     public static function update(int $id, array $d, int $userId, ?int $expectedVersion, ?string $ref = null, bool $confirmDup = false): void
@@ -380,11 +396,14 @@ final class TransactionService
         if ($refs === null && $ref !== null) {
             $refs = $ref;
         }
+        $lock = ($d['voucher_code'] ?? null) === null ? VoucherCode::lock('transactions') : null;   // transaksi lama tanpa kode: dibuatkan saat disimpan
+        try {
         Db::tx(function () use ($id, $d, $lines, $userId, $expectedVersion, $refs, $confirmDup) {
             $old = Db::one('SELECT * FROM transactions WHERE id = ? FOR UPDATE', [$id]);
             if (!$old) {
                 throw new RuntimeException('Transaksi tidak ditemukan.');
             }
+            $d['voucher_code'] = $d['voucher_code'] ?? ((string) ($old['voucher_code'] ?? '') !== '' ? (string) $old['voucher_code'] : self::newCode($d));
             if ($old['voided_at'] !== null) {
                 throw new RuntimeException('Transaksi yang sudah dibatalkan tidak dapat diubah. Pulihkan terlebih dahulu.');
             }
@@ -414,6 +433,9 @@ final class TransactionService
             }
             Version::bump('transactions');
         });
+        } finally {
+            VoucherCode::unlock($lock);
+        }
     }
 
     public static function void(int $id, int $userId, string $reason): void

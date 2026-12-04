@@ -13,12 +13,16 @@ $active = static function (string $prefix) use ($cur): string {
 $canTx = can('transactions.view');
 $canInv = can_any(['invoice_proyek.view', 'invoice_lampu.view', 'invoice_lain.view']);
 $canDebt = can_any(['debt_usaha.view', 'debt_direksi.view', 'debt_lain.view']);
+$canPetty = can('petty_cash.view');
+$canJournal = can('journal.view');
 $nav = array_values(array_filter([
     ['/', 'Dashboard', 'home'],
     $canTx ? ['/transactions', 'Transaksi', 'list'] : null,
     ['/accounts', 'Rekening & Limit', 'card'],
     $canInv ? ['/invoices', 'Piutang', 'file'] : null,
     $canDebt ? ['/debts', 'Hutang', 'brief'] : null,
+    $canPetty ? ['/petty-cash', 'Kas Kecil', 'wallet'] : null,
+    $canJournal ? ['/journal', 'Jurnal', 'book'] : null,
     ['/forecast', 'Proyeksi', 'trend'],
     ['/reports', 'Laporan', 'chart'],
     ['/notes', 'Catatan', 'note'],

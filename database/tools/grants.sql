@@ -37,3 +37,8 @@ GRANT LOCK TABLES ON cashflow_hme.* TO 'cashflow_hme_app'@'127.0.0.1';
 FLUSH PRIVILEGES;
 -- Invoice Belum Terbit bertahap (Nov 2026)
 GRANT SELECT, INSERT, UPDATE, DELETE ON cashflow_hme.invoice_issuances TO 'cashflow_hme_app'@'127.0.0.1';
+-- Revisi 5 Des 2026: Kas Kecil & Jurnal
+GRANT SELECT, INSERT, UPDATE, DELETE ON cashflow_hme.coa_accounts TO 'cashflow_hme_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON cashflow_hme.petty_cash_entries TO 'cashflow_hme_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON cashflow_hme.journal_entries TO 'cashflow_hme_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON cashflow_hme.journal_lines TO 'cashflow_hme_app'@'127.0.0.1';
