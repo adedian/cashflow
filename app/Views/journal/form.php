@@ -33,7 +33,7 @@ $renderLine = static function (array $l) use ($coaOpts): string {
       </div>
       <div class="field">
         <label for="voucher_code">Kode jurnal</label>
-        <input class="input" id="voucher_code" type="text" value="<?= e($v('voucher_code')) ?>" readonly tabindex="-1" placeholder="Otomatis saat disimpan (JU bb/nn)">
+        <input class="input" id="voucher_code" type="text" value="<?= e($v('voucher_code')) ?>" readonly tabindex="-1" placeholder="Otomatis saat disimpan (JU yy/bb/nnn)">
       </div>
       <div class="field full">
         <label for="description">Keterangan <span class="req">*</span></label>

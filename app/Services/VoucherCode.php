@@ -6,11 +6,11 @@ namespace App\Services;
 use App\Core\Db;
 
 /**
- * Kode bukti otomatis: "<AWALAN> <BB>/<NN>" — mis. "BK 09/63" = bukti bank keluar ke-63 pada bulan 09.
+ * Kode bukti otomatis: "<AWALAN> <YY>/<BB>/<NNN>" — mis. "BK 26/12/016" = bukti bank keluar ke-16 pada Desember 2026.
  *  - AWALAN: per rekening & arah (accounts.voucher_prefix_in / _out; kosong → BM untuk masuk, BK untuk keluar);
  *    Kas Kecil memakai KK (keluar) dan KM (masuk); Jurnal manual memakai JU.
- *  - BB = bulan tanggal transaksi, NN = nomor urut berikutnya untuk awalan yang sama pada bulan & tahun yang sama
- *    (kode lama dari Excel ikut dihitung, termasuk milik transaksi yang dibatalkan, sehingga nomor tidak dipakai ulang).
+ *  - YY = tahun (2 digit), BB = bulan tanggal transaksi, NNN = nomor urut berikutnya untuk awalan yang sama pada bulan & tahun
+ *    yang sama (kode yang sudah ada ikut dihitung, termasuk milik transaksi yang dibatalkan, sehingga nomor tidak dipakai ulang).
  * Penetapan nomor dilakukan di bawah kunci database (GET_LOCK) agar dua pengguna yang menyimpan bersamaan tidak mendapat nomor yang sama.
  */
 final class VoucherCode
@@ -59,15 +59,15 @@ final class VoucherCode
         $ts = strtotime($date) ?: time();
         $from = date('Y-m-01', $ts);
         $to = date('Y-m-t', $ts);
-        $mm = date('m', $ts);
+        $ym = date('y/m', $ts);
         $max = 0;
-        $like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $prefix) . ' ' . $mm . '/%';
+        $like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $prefix) . ' ' . $ym . '/%';
         foreach (Db::all("SELECT voucher_code FROM `$table` WHERE `$col` BETWEEN ? AND ? AND voucher_code LIKE ?", [$from, $to, $like]) as $r) {
-            if (preg_match('/^' . preg_quote($prefix, '/') . ' ' . $mm . '\/(\d+)$/', trim((string) $r['voucher_code']), $m)) {
+            if (preg_match('/^' . preg_quote($prefix, '/') . ' ' . preg_quote($ym, '/') . '\/(\d+)$/', trim((string) $r['voucher_code']), $m)) {
                 $max = max($max, (int) $m[1]);
             }
         }
-        return $prefix . ' ' . $mm . '/' . str_pad((string) ($max + 1), 2, '0', STR_PAD_LEFT);
+        return $prefix . ' ' . $ym . '/' . str_pad((string) ($max + 1), 3, '0', STR_PAD_LEFT);
     }
 
     /** Pratinjau (tanpa kunci) untuk formulir: kode yang kemungkinan besar akan dipakai. */

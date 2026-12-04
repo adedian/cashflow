@@ -90,7 +90,7 @@ $renderLine = static function (array $r, bool $first, string $auto) use ($catHtm
         <label for="voucher_code">Kode bukti</label>
         <?php $vcNow = trim((string) $v('voucher_code')); ?>
         <input class="input" id="voucher_code" type="text" value="<?= e($vcNow) ?>" readonly tabindex="-1" placeholder="Otomatis saat disimpan" data-vc-preview="<?= $vcNow === '' ? '1' : '0' ?>" aria-live="polite">
-        <span class="help"><?= $vcNow === '' ? 'Dibuat otomatis dari rekening, jenis, dan bulan transaksi (mis. BK 12/05); nomor pasti ditetapkan saat disimpan.' : 'Kode bukti tetap (tidak berubah saat transaksi diubah).' ?></span>
+        <span class="help"><?= $vcNow === '' ? 'Dibuat otomatis dari rekening, jenis, dan bulan transaksi (mis. BK 26/12/005); nomor pasti ditetapkan saat disimpan.' : 'Kode bukti tetap (tidak berubah saat transaksi diubah).' ?></span>
       </div>
       <div class="field">
         <label for="counterparty">Pihak (penerima/pembayar)</label>

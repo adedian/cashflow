@@ -107,7 +107,7 @@ $showLimit = $isEdit && ($edit['kind'] === 'facility' || $edit['credit_limit'] !
       <button class="btn" type="submit"><?= $isEdit ? 'Simpan perubahan' : 'Tambah rekening' ?></button>
       <?php if ($isEdit): ?><a class="btn btn-ghost" href="<?= e(url('/master?tab=accounts')) ?>">Batal</a><?php endif; ?></div></div>
   </form>
-  <p class="help mt-1 mb-0">Kode bukti transaksi dibuat otomatis: <b>awalan + bulan/nomor urut</b> (mis. <b>BK 12/05</b>). Awalan per rekening &amp; jenis diatur di atas; kosong = BM (masuk) / BK (keluar). Nomor urut berulang tiap bulan.</p>
+  <p class="help mt-1 mb-0">Kode bukti transaksi dibuat otomatis: <b>awalan + tahun/bulan/nomor urut</b> (mis. <b>BK 26/12/005</b>). Awalan per rekening &amp; jenis diatur di atas; kosong = BM (masuk) / BK (keluar). Nomor urut berulang tiap bulan.</p>
   <p class="help mt-1 mb-0">Nomor rekening, bank, dan pemilik bersifat opsional dan hanya tampil di dashboard bila diisi. Saldo awal & tanggalnya diubah di tab <a href="<?= e(url('/master?tab=opening')) ?>">Saldo Awal</a>.<?= $isEdit ? ' Kode, jenis, dan perhitungan saldo tidak dapat diubah setelah rekening dibuat.' : '' ?></p>
 </section>
 <section class="card card-flush">
