@@ -19,6 +19,7 @@ final class ExportBuilder
     public const DOCS = [
         'dashboard' => 'Ringkasan Dashboard',
         'transaksi' => 'Mutasi Bank',
+        'kaskecil' => 'Kas Kecil',
         'rekening' => 'Rekening & Limit',
         'piutang' => 'Piutang',
         'hutang' => 'Hutang',
@@ -134,10 +135,11 @@ final class ExportBuilder
         if (!isset(self::DOCS[$doc]) || $doc === 'bukti') {
             throw new HttpException('Jenis dokumen tidak dikenal.', 404);
         }
-        $d = new Document(self::DOCS[$doc], 'cashflow-' . ($doc === 'transaksi' ? 'mutasi-bank' : $doc), setting('company_name', 'PT Hexa Multi Energi'), (string) ($user['full_name'] ?? ''));
+        $d = new Document(self::DOCS[$doc], 'cashflow-' . (['transaksi' => 'mutasi-bank', 'kaskecil' => 'kas-kecil'][$doc] ?? $doc), setting('company_name', 'PT Hexa Multi Energi'), (string) ($user['full_name'] ?? ''));
         $isAdmin = ($user['role'] ?? '') === 'super_admin';
         match ($doc) {
             'transaksi' => self::transactions($d, $req, $isAdmin),
+            'kaskecil' => self::pettyCash($d, $req),
             'laporan' => self::report($d, $req),
             'rekening' => self::accounts($d),
             'piutang' => self::invoices($d, $req),
@@ -328,6 +330,92 @@ final class ExportBuilder
         $s->num($r, 12, $lastRun, ['size' => 14, 'bold' => true, 'border' => 'lrtb', 'fmt' => 'bal2'], $lastRun !== null ? 'L' . $lastDataRow : null);
         $s->height($r, 21);
         $s->set($r + 1, 12, $liab ? 'pemakaian akhir' : 'saldo akhir', ['size' => 9, 'italic' => true, 'h' => 'right']);
+    }
+
+    /* ================= KAS KECIL ================= */
+    /**
+     * Buku Kas Kecil dengan tata letak sama seperti Mutasi Bank (judul bulan kuning + saldo awal bulan, satu baris per uraian, DEBIT = masuk,
+     * KREDIT = keluar, SALDO AKHIR berjalan, baris TOTAL biru muda). Kolom disesuaikan isi Kas Kecil: tanpa No. Invoice & No. PO;
+     * kolom pihak memuat penerima/pengambil (isi ulang: rekening bank sumber). Catatan yang dibatalkan tidak dicetak.
+     */
+    private static function pettyCash(Document $doc, Request $req): void
+    {
+        $f = \App\Services\PettyCashService::filters($req, false);
+        $book = \App\Services\PettyCashService::book($f['from'], $f['to'], $f['kind'], $f['q'], false);
+        if (!$book['rows']) {
+            return;
+        }
+        $s = $doc->add(new Sheet('Kas Kecil'));
+        $s->paper = 'legal';
+        $s->widths([2.71, 12.57, 11.71, 40.29, 26.0, 44.71, 44.71, 21.71, 21.71, 21.86, 24.29]);
+        $s->set(1, 2, $doc->company . ' — Kas Kecil', ['size' => 14, 'bold' => true])->merge(1, 2, 1, 11)->height(1, 21);
+        $extra = [];
+        if ($f['kind'] !== '') { $extra[] = 'jenis "' . \App\Services\PettyCashService::KINDS[$f['kind']] . '"'; }
+        if ($f['q'] !== '') { $extra[] = 'pencarian "' . $f['q'] . '"'; }
+        $s->set(2, 2, 'Kas Kecil · Periode: ' . self::period(['from' => $f['from'], 'to' => $f['to']]) . ($extra ? ' · ' . implode(', ', $extra) : ''), ['size' => 10, 'italic' => true])->merge(2, 2, 2, 11)->height(2, 15);
+
+        foreach (['TGL', 'KODE', 'Penerima / Pengambil & Rekening Sumber', 'Project', 'Kategori Biaya', 'Keterangan', 'Catatan', 'DEBIT', 'KREDIT', 'SALDO AKHIR'] as $i => $h) {
+            $s->set(3, 2 + $i, $h, self::hdr());
+        }
+        $s->height(3, 26.25);
+        $s->freezeRow = 3;
+        $s->freezeCol = 3;
+        $s->repeatRows = [3, 3];
+
+        $sumD = '0.00';
+        $sumC = '0.00';
+        $r = 4;
+        $month = null;
+        $monthRows = [];
+        $lastDataRow = 3;
+        $lastRun = null;
+        $base = ['border' => 'lrtb'];
+        foreach ($book['rows'] as $t) {
+            $in = \App\Services\PettyCashService::isIn($t['kind']);
+            $ym = substr((string) $t['entry_date'], 0, 7);
+            if ($ym !== $month) {
+                $month = $ym;
+                // saldo awal bulan = saldo setelah baris pertama bulan itu dikembalikan
+                $open = $in ? bcsub((string) $t['bal'], (string) $t['amount'], 2) : bcadd((string) $t['bal'], (string) $t['amount'], 2);
+                $ts = strtotime($t['entry_date']);
+                $title = 'Bulan ' . month_name((int) date('n', $ts)) . ' ' . date('Y', $ts);
+                $ty = ['font' => 'Comic Sans MS', 'size' => 14, 'bold' => true, 'fill' => self::YELLOW, 'border' => 'lrtb', 'h' => 'left'];
+                $s->set($r, 4, $title, $ty)->set($r, 5, null, $ty);
+                $s->paint($r, 2, 11, $base);
+                $s->num($r, 11, $open, $base + ['fmt' => 'bal2']);
+                $s->height($r, 22.5)->keep($r);
+                $monthRows[$r] = true;
+                $r++;
+            }
+            $party = $t['kind'] === 'topup' ? 'Isi ulang dari ' . (string) ($t['source_name'] ?? '') : (string) ($t['counterparty'] ?? '');
+            $amt = (string) $t['amount'];
+            $s->date($r, 2, $t['entry_date'], $base + ['h' => 'center']);
+            $s->set($r, 3, $t['voucher_code'] ?? '', $base + ['h' => 'left']);
+            $s->set($r, 4, $party, $base + ['wrap' => true, 'h' => 'left']);
+            $s->set($r, 5, $t['project_name'] ?? '', $base + ['wrap' => true, 'h' => 'left']);
+            $s->set($r, 6, $t['category_name'] ?? '', $base + ['wrap' => true, 'h' => 'left']);
+            $s->set($r, 7, $t['description'] ?? '', $base + ['wrap' => true, 'h' => 'left']);
+            $s->set($r, 8, (int) $t['line_no'] === 1 ? (string) ($t['note'] ?? '') : '', $base + ['wrap' => true, 'h' => 'left']);   // catatan catatan = baris pertama saja
+            $s->num($r, 9, $in ? $amt : null, $base + ['fmt' => 'acc2']);
+            $s->num($r, 10, $in ? null : $amt, $base + ['fmt' => 'acc2']);
+            $s->num($r, 11, $t['bal'], $base + ['fmt' => 'bal2']);
+            $in ? ($sumD = bcadd($sumD, $amt, 2)) : ($sumC = bcadd($sumC, $amt, 2));
+            $lastRun = (string) $t['bal'];
+            $lastDataRow = $r;
+            $r++;
+        }
+        // lebar kolom mengikuti isi terpanjang (tidak pernah menyempit dari lebar Mutasi Bank); baris judul bulan dilewati
+        foreach ([2 => 14, 3 => 24, 4 => 52, 5 => 32, 6 => 46, 7 => 80, 8 => 44, 9 => 26, 10 => 26, 11 => 28] as $c => $max) {
+            $s->fit($c, 4, $lastDataRow, $max, $monthRows);
+        }
+        $r++;
+        $tot = ['font' => 'Calibri', 'size' => 12, 'bold' => true, 'fill' => self::CYAN, 'border' => 'lrtb', 'fmt' => 'acc2'];
+        $s->set($r, 7, 'TOTAL', ['size' => 12, 'bold' => true, 'h' => 'right'])->merge($r, 7, $r, 8);
+        $s->num($r, 9, $sumD, $tot, 'SUM(I4:I' . $lastDataRow . ')');
+        $s->num($r, 10, $sumC, $tot, 'SUM(J4:J' . $lastDataRow . ')');
+        $s->num($r, 11, $lastRun, ['size' => 14, 'bold' => true, 'border' => 'lrtb', 'fmt' => 'bal2'], $lastRun !== null ? 'K' . $lastDataRow : null);
+        $s->height($r, 21);
+        $s->set($r + 1, 11, 'saldo kas kecil akhir', ['size' => 9, 'italic' => true, 'h' => 'right']);
     }
 
     /* ================= LAPORAN ================= */

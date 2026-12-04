@@ -39,7 +39,7 @@ $pill = ['expense' => 'pill-red', 'topup' => 'pill-blue', 'other_in' => 'pill-gr
         <td class="nowrap"><?= e(fmt_date($r['entry_date'])) ?></td>
         <td class="nowrap"><a href="<?= e(url('/petty-cash/' . (int) $r['id'])) ?>"><?= e($r['voucher_code'] ?: '#' . (int) $r['id']) ?></a></td>
         <td><span class="pill <?= e($pill[$r['kind']] ?? 'pill-gray') ?>"><?= e($kinds[$r['kind']] ?? $r['kind']) ?></span><?= $void ? ' <span class="pill pill-gray">Dibatalkan</span>' : '' ?></td>
-        <td><?= e($r['description']) ?><?php if ($r['note']): ?><div class="sub"><?= e($r['note']) ?></div><?php endif; ?></td>
+        <td><?= e($r['description']) ?><?php if ($r['note'] && (int) $r['line_no'] === 1): ?><div class="sub"><?= e($r['note']) ?></div><?php endif; ?></td>
         <td><?= e($r['kind'] === 'topup' ? ($r['source_name'] ?? '') : ($r['counterparty'] ?? '')) ?></td>
         <td><?= e($r['category_name'] ?? '') ?><?php if (!empty($r['project_name'])): ?><div class="sub"><?= e($r['project_name']) ?></div><?php endif; ?></td>
         <td class="r num pos"><?= $in ? e(money($r['amount'], false)) : '' ?></td>

@@ -40,5 +40,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON cashflow_hme.invoice_issuances TO 'cashf
 -- Revisi 5 Des 2026: Kas Kecil & Jurnal
 GRANT SELECT, INSERT, UPDATE, DELETE ON cashflow_hme.coa_accounts TO 'cashflow_hme_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON cashflow_hme.petty_cash_entries TO 'cashflow_hme_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON cashflow_hme.petty_cash_items TO 'cashflow_hme_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON cashflow_hme.journal_entries TO 'cashflow_hme_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON cashflow_hme.journal_lines TO 'cashflow_hme_app'@'127.0.0.1';

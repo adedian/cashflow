@@ -1,5 +1,5 @@
 <?php
-/** @var array $e @var bool $canDelete @var bool $isAdmin */
+/** @var array $e @var array $lines @var bool $canDelete @var bool $isAdmin */
 $kinds = \App\Services\PettyCashService::KINDS;
 $in = \App\Services\PettyCashService::isIn($e['kind']);
 $void = $e['voided_at'] !== null;
@@ -19,14 +19,20 @@ $void = $e['voided_at'] !== null;
   <dl class="kv">
     <dt>Tanggal</dt><dd><?= e(fmt_date($e['entry_date'])) ?></dd>
     <dt>Kode bukti</dt><dd><?= e($e['voucher_code'] ?: '-') ?></dd>
-    <dt>Uraian</dt><dd><?= e($e['description']) ?></dd>
     <?php if ($e['kind'] === 'topup'): ?>
+      <dt>Uraian</dt><dd><?= e($e['description']) ?></dd>
       <dt>Rekening bank sumber</dt><dd><?= e($e['source_name'] ?? '-') ?></dd>
       <dt>Transaksi bank</dt><dd><?php if ($e['transaction_id']): ?><a href="<?= e(url('/transactions/' . (int) $e['transaction_id'])) ?>"><?= e($e['tx_code'] ?: '#' . (int) $e['transaction_id']) ?></a><?= $e['tx_void'] !== null ? ' <span class="pill pill-gray">dibatalkan</span>' : '' ?><?php else: ?>-<?php endif; ?></dd>
     <?php else: ?>
       <dt>Penerima / pengambil</dt><dd><?= e($e['counterparty'] ?: '-') ?></dd>
-      <dt>Kategori</dt><dd><?= e($e['category_name'] ?: 'Belum dikategorikan') ?></dd>
-      <dt>Proyek</dt><dd><?= e($e['project_name'] ?: '-') ?></dd>
+      <dt>Uraian</dt><dd>
+        <table class="tbl tx-lines"><thead><tr><th>Uraian</th><th>Kategori</th><th>Proyek</th><th class="r">Jumlah</th></tr></thead><tbody>
+        <?php foreach ($lines as $l): ?>
+          <tr><td><?= e($l['description']) ?></td><td><?= e($l['category_name'] ?: 'Belum dikategorikan') ?></td><td><?= e($l['project_name'] ?: '-') ?></td><td class="r num"><?= e(money($l['amount'], false)) ?></td></tr>
+        <?php endforeach; ?>
+        <?php if (count($lines) > 1): ?><tr><td colspan="3"><b>Total</b></td><td class="r num"><b><?= e(money($e['amount'], false)) ?></b></td></tr><?php endif; ?>
+        </tbody></table>
+      </dd>
     <?php endif; ?>
     <dt>Catatan</dt><dd><?= e($e['note'] ?: '-') ?></dd>
     <dt>Dicatat</dt><dd><?= e($e['created_name'] ?? '-') ?> · <?= e(fmt_date($e['created_at'], 'd/m/Y H:i')) ?></dd>

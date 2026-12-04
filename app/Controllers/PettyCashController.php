@@ -27,22 +27,12 @@ final class PettyCashController extends Controller
     /* ---------------- buku kas kecil ---------------- */
     public function index(): Response
     {
-        $from = Filters::date($this->req->str('from')) ?? date('Y-m-01');
-        $to = Filters::date($this->req->str('to')) ?? date('Y-m-d');
-        if ($from > $to) {
-            [$from, $to] = [$to, $from];
-        }
-        $lock = Filters::tutupBerlaku();   // Tutup bulan: semua akun kecuali Super Admin hanya melihat 1 bulan berjalan s.d. hari ini
-        if ($lock) {
-            [$from, $to] = Filters::tutupPeriode();
-        }
-        $kind = $this->req->str('kind');
-        $kind = isset(PettyCashService::KINDS[$kind]) ? $kind : '';
-        $q = mb_substr($this->req->str('q'), 0, 100);
-        $includeVoid = $this->isAdmin() && $this->req->str('void') === '1';
+        $f = PettyCashService::filters($this->req, $this->isAdmin());
+        ['from' => $from, 'to' => $to, 'lock' => $lock, 'kind' => $kind, 'q' => $q, 'void' => $includeVoid] = $f;
         $book = PettyCashService::book($from, $to, $kind, $q, $includeVoid);
         [$open, $openDate] = PettyCashService::opening();
-        $actions = $this->can('petty_cash.create') ? '<a class="btn btn-orange" href="' . e(url('/petty-cash/new')) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah catatan</a>' : '';
+        $actions = export_button('kaskecil', array_filter(['from' => $from, 'to' => $to, 'kind' => $kind, 'q' => $q], static fn($v) => $v !== ''), 'btn btn-light')
+            . ($this->can('petty_cash.create') ? '<a class="btn btn-orange" href="' . e(url('/petty-cash/new')) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah catatan</a>' : '');
         Page::set(['title' => 'Kas Kecil', 'subtitle' => 'Buku kas kecil: pengeluaran, isi ulang dari bank, dan saldo kas', 'actions' => $actions, 'scripts' => ['petty.js']]);
         return $this->view('petty/index', [
             'book' => $book, 'from' => $from, 'to' => $to, 'kind' => $kind, 'q' => $q, 'includeVoid' => $includeVoid, 'lock' => $lock,
@@ -76,14 +66,30 @@ final class PettyCashController extends Controller
             $actions .= '<a class="btn btn-orange" href="' . e(url('/petty-cash/' . (int) $e['id'] . '/edit')) . '"><svg class="i i-sm"><use href="#i-edit"/></svg>Ubah</a>';
         }
         Page::set(['title' => 'Detail kas kecil', 'subtitle' => ($e['voucher_code'] ?: '-') . ' · ' . fmt_date($e['entry_date']), 'actions' => $actions]);
-        return $this->view('petty/show', ['e' => $e, 'canDelete' => $this->can('petty_cash.delete'), 'isAdmin' => $this->isAdmin()]);
+        return $this->view('petty/show', ['e' => $e, 'lines' => PettyCashService::lines($e), 'canDelete' => $this->can('petty_cash.delete'), 'isAdmin' => $this->isAdmin()]);
     }
 
     /* ---------------- tambah / ubah ---------------- */
+    /** Baris uraian untuk formulir: dari kiriman (saat galat) atau dari rincian tersimpan; bentuk lama (satu uraian) menjadi satu baris. */
+    private function lineRows(array $t): array
+    {
+        if (is_array($t['line_desc'] ?? null)) {
+            $rows = [];
+            foreach (array_values($t['line_desc']) as $i => $d) {
+                $rows[] = ['description' => is_scalar($d) ? (string) $d : '', 'category_id' => $t['line_cat'][$i] ?? '', 'project_id' => $t['line_proj'][$i] ?? '', 'amount' => $t['line_amount'][$i] ?? ''];
+            }
+            return $rows;
+        }
+        if (isset($t['lines']) && is_array($t['lines'])) {
+            return array_map(static fn($l) => ['description' => $l['description'], 'category_id' => $l['category_id'] ?? '', 'project_id' => $l['project_id'] ?? '', 'amount' => money($l['amount'], false)], $t['lines']);
+        }
+        return [['description' => (string) ($t['description'] ?? ''), 'category_id' => $t['category_id'] ?? '', 'project_id' => $t['project_id'] ?? '', 'amount' => (string) ($t['amount'] ?? '')]];
+    }
+
     private function form(array $t, array $errors, ?int $id, int $status = 200): Response
     {
         Page::set(['title' => $id ? 'Ubah catatan kas kecil' : 'Tambah catatan kas kecil', 'subtitle' => 'Kode bukti dibuat otomatis (KK = keluar, KM = masuk)', 'scripts' => ['petty.js']]);
-        $r = $this->view('petty/form', ['t' => $t, 'errors' => $errors, 'id' => $id, 'accounts' => Lookup::accounts(), 'categories' => Lookup::categories(), 'projects' => Lookup::projects(), 'balance' => PettyCashService::balance()]);
+        $r = $this->view('petty/form', ['t' => $t, 'lineRows' => $this->lineRows($t), 'errors' => $errors, 'id' => $id, 'accounts' => Lookup::accounts(), 'categories' => Lookup::categories(), 'projects' => Lookup::projects(), 'balance' => PettyCashService::balance()]);
         return $status === 200 ? $r : new Response($r->body, $status, $r->headers);
     }
 
@@ -116,6 +122,7 @@ final class PettyCashController extends Controller
             $this->flash('error', 'Catatan dibatalkan tidak dapat diubah. Pulihkan terlebih dahulu.');
             return $this->redirect('/petty-cash/' . (int) $id);
         }
+        $e['lines'] = PettyCashService::lines($e);
         $e['amount'] = money($e['amount'], false);
         return $this->form($e, [], (int) $id);
     }

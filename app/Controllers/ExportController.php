@@ -30,6 +30,7 @@ final class ExportController extends Controller
         // dokumen berisi data modul yang berizin: wajib boleh MELIHAT modul itu (hutang/piutang menurut jenis pada query)
         $need = match ($doc) {
             'transaksi', 'bukti' => 'transactions.view',
+            'kaskecil' => 'petty_cash.view',
             'hutang' => 'debt_' . \App\Controllers\DebtController::filtersFrom($this->req)['category'] . '.view',
             'piutang' => 'invoice_' . (in_array($this->req->str('kind'), ['lampu', 'lain'], true) ? $this->req->str('kind') : 'proyek') . '.view',
             default => null,

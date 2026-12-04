@@ -180,11 +180,34 @@ final class JournalService
 
         // Kas Kecil (isi ulang sudah dijurnal oleh transaksi banknya)
         $petty = self::pettyId();
+        $pItems = [];   // baris uraian per catatan (kategori per baris)
+        foreach (Db::all("SELECT i.entry_id, i.description, i.category_id, i.amount FROM petty_cash_items i JOIN petty_cash_entries e ON e.id = i.entry_id WHERE e.voided_at IS NULL AND e.kind <> 'topup'" . ($to !== null ? ' AND e.entry_date <= ?' : '') . ' ORDER BY i.entry_id, i.line_no', $p) as $i) {
+            $pItems[(int) $i['entry_id']][] = $i;
+        }
         foreach (Db::all("SELECT id, entry_date, kind, voucher_code, description, category_id, amount FROM petty_cash_entries WHERE voided_at IS NULL AND kind <> 'topup'" . ($to !== null ? ' AND entry_date <= ?' : '') . ' ORDER BY entry_date, id', $p) as $e) {
             $amt = (string) $e['amount'];
-            $lines = $e['kind'] === 'expense'
-                ? [self::line($cat($e['category_id']), $amt, '0.00', (string) $e['description']), self::line($petty, '0.00', $amt)]
-                : [self::line($petty, $amt, '0.00'), self::line($cat($e['category_id']), '0.00', $amt, (string) $e['description'])];
+            $its = $pItems[(int) $e['id']] ?? [];
+            $sum = '0.00';
+            foreach ($its as $i) {
+                $sum = bcadd($sum, (string) $i['amount'], 2);
+            }
+            if ($its && bccomp($sum, $amt, 2) === 0) {
+                // satu baris lawan per uraian (kategori masing-masing); nominal negatif (potongan) membalik sisinya
+                $lines = [];
+                if ($e['kind'] !== 'expense') {
+                    $lines[] = self::line($petty, $amt, '0.00');
+                }
+                foreach ($its as $i) {
+                    $lines[] = self::signed($cat($i['category_id'] ?? $e['category_id']), $e['kind'] === 'expense' ? 'd' : 'c', (string) $i['amount'], (string) $i['description']);
+                }
+                if ($e['kind'] === 'expense') {
+                    $lines[] = self::line($petty, '0.00', $amt);
+                }
+            } else {
+                $lines = $e['kind'] === 'expense'
+                    ? [self::line($cat($e['category_id']), $amt, '0.00', (string) $e['description']), self::line($petty, '0.00', $amt)]
+                    : [self::line($petty, $amt, '0.00'), self::line($cat($e['category_id']), '0.00', $amt, (string) $e['description'])];
+            }
             $out[] = ['key' => 'K' . $e['id'], 'date' => $e['entry_date'], 'code' => $e['voucher_code'], 'desc' => (string) $e['description'], 'src' => 'kaskecil', 'ref' => '/petty-cash/' . $e['id'], 'id' => (int) $e['id'], 'lines' => $lines];
         }
 
