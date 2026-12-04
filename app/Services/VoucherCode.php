@@ -67,7 +67,13 @@ final class VoucherCode
                 $max = max($max, (int) $m[1]);
             }
         }
-        return $prefix . ' ' . $ym . '/' . str_pad((string) ($max + 1), 3, '0', STR_PAD_LEFT);
+        return self::format($prefix, $date, $max + 1);
+    }
+
+    /** Rakit kode dari awalan, bulan pada $date, dan nomor urut: mis. ("BK", 2026-12-03, 10) → "BK 26/12/010". */
+    public static function format(string $prefix, string $date, int $n): string
+    {
+        return $prefix . ' ' . date('y/m', strtotime($date) ?: time()) . '/' . str_pad((string) $n, 3, '0', STR_PAD_LEFT);
     }
 
     /** Pratinjau (tanpa kunci) untuk formulir: kode yang kemungkinan besar akan dipakai. */
