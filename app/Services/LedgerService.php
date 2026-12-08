@@ -506,8 +506,11 @@ final class LedgerService
         $dates = array_column($live, 'tx_date');
         $min = min($dates);
         $max = max($dates);
-        $sign = $acc['balance_mode'] === 'asset' ? 'debit - credit' : 'credit - debit';
-        $prefix = bcadd((string) $acc['opening_balance'], (string) Db::val(
+        // Tampilan saldo berjalan: debit selalu menambah, kredit selalu mengurangi. Rekening pinjaman = −pemakaian, jadi saldo awalnya
+        // dibalik tandanya (penarikan/kredit membuat saldo makin minus; pembayaran/debit menaikkannya, plus bila dibayar berlebih).
+        $sign = 'debit - credit';
+        $open0 = $acc['balance_mode'] === 'asset' ? (string) $acc['opening_balance'] : bcmul((string) $acc['opening_balance'], '-1', 2);
+        $prefix = bcadd($open0, (string) Db::val(
             "SELECT COALESCE(SUM($sign), 0) FROM transactions WHERE account_id = ? AND voided_at IS NULL AND tx_date < ?",
             [$accountId, $min]
         ), 2);
@@ -523,7 +526,7 @@ final class LedgerService
         $after = [];
         $lineIds = array_map('intval', array_unique(array_column(array_filter($live, static fn($r) => (int) ($r['line_no'] ?? 0) > 0), 'id')));
         if ($lineIds) {
-            $acc1 = $acc['balance_mode'] === 'asset' ? 1 : -1;
+            $acc1 = 1;
             foreach (Db::all('SELECT i.transaction_id AS tid, i.line_no, i.amount, (t.debit <> 0) AS is_in FROM transaction_items i JOIN transactions t ON t.id = i.transaction_id WHERE i.transaction_id IN (' . implode(',', $lineIds) . ')') as $r) {
                 $eff = bcmul((string) $r['amount'], (string) ($acc1 * ((int) $r['is_in'] === 1 ? 1 : -1)), 2);
                 $after[(int) $r['tid']][(int) $r['line_no']] = $eff;

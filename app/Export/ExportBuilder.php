@@ -257,7 +257,7 @@ final class ExportBuilder
         if ($subset) {
             $run = '0.00';
             foreach ($rows as &$rw) {
-                $run = bcadd($run, $liab ? bcsub((string) $rw['credit'], (string) $rw['debit'], 2) : bcsub((string) $rw['debit'], (string) $rw['credit'], 2), 2);
+                $run = bcadd($run, bcsub((string) $rw['debit'], (string) $rw['credit'], 2), 2);   // saldo tampil: debit +, kredit − (pinjaman = −pemakaian)
                 $rw['running'] = $run;
             }
             unset($rw);
@@ -274,7 +274,7 @@ final class ExportBuilder
             $ym = substr((string) $t['tx_date'], 0, 7);
             if ($ym !== $month) {
                 $month = $ym;
-                $signed = $liab ? bcsub((string) $t['credit'], (string) $t['debit'], 2) : bcsub((string) $t['debit'], (string) $t['credit'], 2);
+                $signed = bcsub((string) $t['debit'], (string) $t['credit'], 2);
                 $open = $t['running'] !== null ? bcsub((string) $t['running'], $signed, 2) : null;
                 $ts = strtotime($t['tx_date']);
                 $title = 'Bulan ' . month_name((int) date('n', $ts)) . ' ' . date('Y', $ts);
@@ -329,7 +329,7 @@ final class ExportBuilder
         $s->num($r, 11, $sumC, $tot, 'SUM(K4:K' . $lastDataRow . ')');
         $s->num($r, 12, $lastRun, ['size' => 14, 'bold' => true, 'border' => 'lrtb', 'fmt' => 'bal2'], $lastRun !== null ? 'L' . $lastDataRow : null);
         $s->height($r, 21);
-        $s->set($r + 1, 12, $liab ? 'pemakaian akhir' : 'saldo akhir', ['size' => 9, 'italic' => true, 'h' => 'right']);
+        $s->set($r + 1, 12, 'saldo akhir', ['size' => 9, 'italic' => true, 'h' => 'right']);
     }
 
     /* ================= KAS KECIL ================= */
@@ -550,9 +550,9 @@ final class ExportBuilder
             $s->set($r, 2, strtoupper($a['name']) . ' (' . $kind . ')', $ty)->paint($r, 2, 5, $ty)->merge($r, 2, $r, 5)->height($r, 22.5)->keep($r);
             $r++;
             $s->set($r, 2, 'Saldo awal ' . self::longDate($a['opening_date']), $base + ['italic' => true]);
-            $s->paint($r, 3, 4, $base)->num($r, 5, (string) $a['opening_balance'], $base + ['fmt' => 'bal2', 'italic' => true]);
+            $s->paint($r, 3, 4, $base)->num($r, 5, $liab ? bcmul((string) $a['opening_balance'], '-1', 2) : (string) $a['opening_balance'], $base + ['fmt' => 'bal2', 'italic' => true]);
             $r++;
-            foreach (['BULAN', $liab ? 'PEMBAYARAN (DEBIT)' : 'MASUK (DEBIT)', $liab ? 'PENARIKAN (KREDIT)' : 'KELUAR (KREDIT)', $liab ? 'PEMAKAIAN AKHIR BULAN' : 'SALDO AKHIR BULAN'] as $i => $h) {
+            foreach (['BULAN', $liab ? 'PEMBAYARAN (DEBIT)' : 'MASUK (DEBIT)', $liab ? 'PENARIKAN (KREDIT)' : 'KELUAR (KREDIT)', 'SALDO AKHIR BULAN'] as $i => $h) {
                 $s->set($r, 2 + $i, $h, self::hdr(['font' => 'Calibri']));
             }
             $s->height($r, 24)->keep($r);
@@ -560,15 +560,16 @@ final class ExportBuilder
             $first = $r;
             $sd = '0.00';
             $sc = '0.00';
-            $close = (string) $a['opening_balance'];
+            $close = $liab ? bcmul((string) $a['opening_balance'], '-1', 2) : (string) $a['opening_balance'];
             foreach (LedgerService::monthEndBalances((int) $a['id']) as $m) {
                 $s->set($r, 2, self::monthLabel($m['ym']), $base);
                 $s->num($r, 3, $m['debit'], $base + ['fmt' => 'acc2']);
                 $s->num($r, 4, $m['credit'], $base + ['fmt' => 'acc2']);
-                $s->num($r, 5, $m['closing'], $base + ['fmt' => 'bal2']);
+                $mc = $liab ? bcmul((string) $m['closing'], '-1', 2) : (string) $m['closing'];   // pinjaman: saldo = −pemakaian
+                $s->num($r, 5, $mc, $base + ['fmt' => 'bal2']);
                 $sd = bcadd($sd, $m['debit'], 2);
                 $sc = bcadd($sc, $m['credit'], 2);
-                $close = $m['closing'];
+                $close = $mc;
                 $r++;
             }
             if ($r > $first) {
