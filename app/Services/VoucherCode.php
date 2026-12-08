@@ -11,6 +11,8 @@ use App\Core\Db;
  *    Kas Kecil memakai KK (keluar) dan KM (masuk); Jurnal manual memakai JU.
  *  - YY = tahun (2 digit), BB = bulan tanggal transaksi, NNN = nomor urut berikutnya untuk awalan yang sama pada bulan & tahun
  *    yang sama (kode yang sudah ada ikut dihitung, termasuk milik transaksi yang dibatalkan, sehingga nomor tidak dipakai ulang).
+ *  - Transaksi bank: urutan dihitung PER REKENING ($accountId) — rekening yang baru punya satu bukti bulan ini mulai dari 001,
+ *    tak peduli rekening lain sudah sampai nomor berapa. Kas Kecil & Jurnal tetap satu urutan.
  * Penetapan nomor dilakukan di bawah kunci database (GET_LOCK) agar dua pengguna yang menyimpan bersamaan tidak mendapat nomor yang sama.
  */
 final class VoucherCode
@@ -50,7 +52,7 @@ final class VoucherCode
     }
 
     /** Nomor urut yang sudah dipakai (termasuk transaksi yang dibatalkan) untuk $prefix pada bulan $date: [nomor => true]. */
-    private static function used(string $table, string $prefix, string $date): array
+    private static function used(string $table, string $prefix, string $date, ?int $accountId = null): array
     {
         $col = self::TABLES[$table] ?? null;
         if ($col === null) {
@@ -62,7 +64,13 @@ final class VoucherCode
         $ym = date('y/m', $ts);
         $like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $prefix) . ' ' . $ym . '/%';
         $used = [];
-        foreach (Db::all("SELECT voucher_code FROM `$table` WHERE `$col` BETWEEN ? AND ? AND voucher_code LIKE ?", [$from, $to, $like]) as $r) {
+        $sql = "SELECT voucher_code FROM `$table` WHERE `$col` BETWEEN ? AND ? AND voucher_code LIKE ?";
+        $args = [$from, $to, $like];
+        if ($accountId !== null && $table === 'transactions') {
+            $sql .= ' AND account_id = ?';
+            $args[] = $accountId;
+        }
+        foreach (Db::all($sql, $args) as $r) {
             if (preg_match('/^' . preg_quote($prefix, '/') . ' ' . preg_quote($ym, '/') . '\/(\d+)$/', trim((string) $r['voucher_code']), $m)) {
                 $used[(int) $m[1]] = true;
             }
@@ -79,9 +87,9 @@ final class VoucherCode
      * Kode berikutnya untuk $prefix pada bulan $date (Y-m-d): nomor terkecil yang BELUM dipakai — jadi celah (mis. 010 yang terlewat)
      * diisi lebih dulu, dan bila tidak ada celah lanjut ke nomor tertinggi + 1. Panggil di bawah lock() agar aman dari tabrakan.
      */
-    public static function next(string $table, string $prefix, string $date): string
+    public static function next(string $table, string $prefix, string $date, ?int $accountId = null): string
     {
-        $used = self::used($table, $prefix, $date);
+        $used = self::used($table, $prefix, $date, $accountId);
         $n = 1;
         while (isset($used[$n])) {
             $n++;
@@ -93,7 +101,7 @@ final class VoucherCode
      * Untuk transaksi yang kodenya NOMOR TERAKHIR (tertinggi) pada awalan & bulannya: bila ada celah nomor di bawahnya, kembalikan kode
      * pada celah terkecil (kode ini "turun" mengisi celah, sehingga nomor otomatis berikutnya kembali ke nomor semula). Selain itu null.
      */
-    public static function lowerFor(string $table, string $code, string $date): ?string
+    public static function lowerFor(string $table, string $code, string $date, ?int $accountId = null): ?string
     {
         if (!preg_match('/^(\S+) (\d{2}\/\d{2})\/(\d+)$/', trim($code), $m)) {
             return null;
@@ -102,7 +110,7 @@ final class VoucherCode
         if (date('y/m', strtotime($date) ?: 0) !== $ym) {
             return null;
         }
-        $used = self::used($table, $prefix, $date);
+        $used = self::used($table, $prefix, $date, $accountId);
         if (!isset($used[$n]) || max(array_keys($used)) !== $n) {
             return null;
         }
@@ -115,8 +123,8 @@ final class VoucherCode
     }
 
     /** Pratinjau (tanpa kunci) untuk formulir: kode yang kemungkinan besar akan dipakai. */
-    public static function preview(string $table, string $prefix, string $date): string
+    public static function preview(string $table, string $prefix, string $date, ?int $accountId = null): string
     {
-        return self::next($table, $prefix, $date);
+        return self::next($table, $prefix, $date, $accountId);
     }
 }

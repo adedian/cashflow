@@ -255,13 +255,14 @@ final class TransactionController extends Controller
     public function voucherNext(): Response
     {
         $this->releaseSession();
-        $acc = Db::one('SELECT voucher_prefix_in, voucher_prefix_out FROM accounts WHERE id = ? AND is_active = 1', [$this->req->int('account')]);
+        $accId = $this->req->int('account');
+        $acc = Db::one('SELECT voucher_prefix_in, voucher_prefix_out FROM accounts WHERE id = ? AND is_active = 1', [$accId]);
         $date = Filters::date($this->req->str('date')) ?? date('Y-m-d');
         $dir = $this->req->str('dir') === 'in' ? 'in' : 'out';
         if (!$acc) {
             return $this->json(['ok' => true, 'code' => null]);
         }
-        return $this->json(['ok' => true, 'code' => \App\Services\VoucherCode::preview('transactions', \App\Services\VoucherCode::prefixFor($acc, $dir), $date)]);
+        return $this->json(['ok' => true, 'code' => \App\Services\VoucherCode::preview('transactions', \App\Services\VoucherCode::prefixFor($acc, $dir), $date, $accId)]);
     }
 
     /** Aktif/nonaktifkan "Tutup bulan" untuk SEMUA akun kecuali Super Admin (hanya Super Admin yang mengubahnya; JSON). Viewer & Accounting mengikuti otomatis di daftar Transaksi, Kas Kecil, Jurnal & ekspor. */

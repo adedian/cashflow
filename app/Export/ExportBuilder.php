@@ -1057,7 +1057,7 @@ final class ExportBuilder
         // 1. posisi rekening
         $r++;
         $title($s, $r++, 'POSISI REKENING (per ' . (!empty($f['to']) ? self::longDate($f['to']) : 'transaksi terakhir') . ')');
-        foreach (['Rekening', 'Jenis', 'Saldo / Pemakaian', 'Limit', 'Sisa limit'] as $i => $t) {
+        foreach (['Rekening', 'Jenis', 'Saldo', 'Limit', 'Sisa limit'] as $i => $t) {
             $s->set($r, 2 + $i, $t, $hdr);
         }
         $s->height($r, 24)->keep($r);
@@ -1068,7 +1068,7 @@ final class ExportBuilder
             }
             $s->set($r, 2, $a['name'], $base);
             $s->set($r, 3, $a['balance_mode'] === 'liability' ? 'Pinjaman' : ($a['kind'] === 'facility' ? 'Fasilitas' : 'Bank'), $base + ['h' => 'center']);
-            $s->num($r, 4, $a['balance'], $base + ['fmt' => 'bal2']);
+            $s->num($r, 4, $a['balance_mode'] === 'liability' ? bcmul((string) $a['balance'], '-1', 2) : $a['balance'], $base + ['fmt' => 'bal2']);   // pinjaman: minus = masih berutang
             $s->num($r, 5, $a['credit_limit'] !== null ? (string) $a['credit_limit'] : null, $base + ['fmt' => 'acc2']);
             $s->num($r, 6, $a['remaining'] ?? null, $base + ['fmt' => 'bal2']);
             $r++;

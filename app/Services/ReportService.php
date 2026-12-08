@@ -207,12 +207,14 @@ final class ReportService
             if ($from) { $where .= ' AND t.tx_date >= ?'; $p[] = $from; }
             if ($to) { $where .= ' AND t.tx_date <= ?'; $p[] = $to; }
             $x = Db::one('SELECT COUNT(*) n, COALESCE(SUM(t.debit),0) d, COALESCE(SUM(t.credit),0) c FROM transactions t' . $where, $p);
-            $rows[] = ['label' => $a['name'], 'mode' => $a['balance_mode'] === 'liability' ? 'Pinjaman' : ($a['kind'] === 'facility' ? 'Fasilitas' : 'Bank'),
-                'opening' => $open, 'din' => bcadd((string) $x['d'], '0', 2), 'cout' => bcadd((string) $x['c'], '0', 2), 'n' => (int) $x['n'], 'closing' => $a['balance']];
+            $liab = $a['balance_mode'] === 'liability';   // pinjaman: saldo tampil = −pemakaian (minus = masih berutang)
+            $rows[] = ['label' => $a['name'], 'mode' => $liab ? 'Pinjaman' : ($a['kind'] === 'facility' ? 'Fasilitas' : 'Bank'),
+                'opening' => $liab ? bcmul((string) $open, '-1', 2) : $open, 'din' => bcadd((string) $x['d'], '0', 2), 'cout' => bcadd((string) $x['c'], '0', 2), 'n' => (int) $x['n'],
+                'closing' => $liab ? bcmul((string) $a['balance'], '-1', 2) : $a['balance']];
         }
         return ['title' => 'Laporan per Rekening', 'columns' => ['label' => ['Rekening', 'text'], 'mode' => ['Jenis', 'text'], 'n' => ['Transaksi', 'int'], 'opening' => ['Saldo awal', 'money'], 'din' => ['Debit', 'money'], 'cout' => ['Kredit', 'money'], 'closing' => ['Saldo akhir', 'money']],
             'rows' => $rows, 'totals' => null,
-            'note' => 'Akun bank/fasilitas: saldo akhir = saldo awal + debit − kredit. Akun pinjaman (Time Loan): pemakaian = saldo awal + kredit (penarikan) − debit (pembayaran). Total antar-rekening tidak dijumlahkan karena transfer internal & pinjaman.'];
+            'note' => 'Akun bank/fasilitas: saldo akhir = saldo awal + debit − kredit. Akun pinjaman (Time Loan): saldo = −(saldo awal + kredit (penarikan) − debit (pembayaran)), jadi minus selama masih berutang dan plus bila dibayar berlebih. Total antar-rekening tidak dijumlahkan karena transfer internal & pinjaman.'];
     }
 
     private static function balance(array $f): array
@@ -224,14 +226,14 @@ final class ReportService
                 continue;
             }
             $rows[] = ['label' => $a['name'], 'mode' => $a['balance_mode'] === 'liability' ? 'Pinjaman' : ($a['kind'] === 'facility' ? 'Fasilitas' : 'Bank'),
-                'balance' => $a['balance'], 'limit' => $a['credit_limit'], 'remaining' => $a['remaining'] ?? null];
+                'balance' => $a['balance_mode'] === 'liability' ? bcmul((string) $a['balance'], '-1', 2) : $a['balance'], 'limit' => $a['credit_limit'], 'remaining' => $a['remaining'] ?? null];
         }
         $net = '0.00';
         foreach ($rows as $r) {
-            $net = $r['mode'] === 'Pinjaman' ? bcsub($net, $r['balance'], 2) : bcadd($net, $r['balance'], 2);
+            $net = bcadd($net, $r['balance'], 2);   // saldo pinjaman sudah bertanda minus
         }
-        return ['title' => 'Rekap Saldo', 'columns' => ['label' => ['Rekening', 'text'], 'mode' => ['Jenis', 'text'], 'balance' => ['Saldo / pemakaian', 'money'], 'limit' => ['Limit', 'money'], 'remaining' => ['Sisa limit', 'money']],
+        return ['title' => 'Rekap Saldo', 'columns' => ['label' => ['Rekening', 'text'], 'mode' => ['Jenis', 'text'], 'balance' => ['Saldo', 'money'], 'limit' => ['Limit', 'money'], 'remaining' => ['Sisa limit', 'money']],
             'rows' => $rows, 'totals' => null,
-            'note' => 'Posisi bersih (saldo bank + saldo fasilitas − pemakaian pinjaman) per ' . ($to ? fmt_date($to) : 'transaksi terakhir') . ': ' . money($net) . '.'];
+            'note' => 'Posisi bersih (saldo bank + saldo fasilitas + saldo pinjaman; pinjaman bernilai minus selama masih berutang) per ' . ($to ? fmt_date($to) : 'transaksi terakhir') . ': ' . money($net) . '.'];
     }
 }

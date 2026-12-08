@@ -385,7 +385,7 @@ final class TransactionService
     {
         $acc = Db::one('SELECT voucher_prefix_in, voucher_prefix_out FROM accounts WHERE id = ?', [(int) $d['account_id']]);
         $dir = bccomp((string) ($d['debit'] ?? '0'), '0', 2) !== 0 ? 'in' : 'out';
-        return VoucherCode::next('transactions', VoucherCode::prefixFor($acc, $dir), (string) $d['tx_date']);
+        return VoucherCode::next('transactions', VoucherCode::prefixFor($acc, $dir), (string) $d['tx_date'], (int) $d['account_id']);
     }
 
     public static function update(int $id, array $d, int $userId, ?int $expectedVersion, ?string $ref = null, bool $confirmDup = false): void
@@ -407,7 +407,7 @@ final class TransactionService
             // Kode otomatis: bila kode tersimpan adalah nomor TERAKHIR pada awalan & bulannya dan ada celah nomor di bawahnya (mis. 010 terlewat
             // sedangkan kode ini 017), kode turun mengisi celah itu; nomor otomatis transaksi berikutnya pun kembali ke 017.
             if ((string) $d['voucher_code'] === (string) ($old['voucher_code'] ?? '') && $old['voided_at'] === null) {
-                $d['voucher_code'] = VoucherCode::lowerFor('transactions', (string) $d['voucher_code'], (string) $d['tx_date']) ?? $d['voucher_code'];
+                $d['voucher_code'] = VoucherCode::lowerFor('transactions', (string) $d['voucher_code'], (string) $d['tx_date'], (int) $d['account_id']) ?? $d['voucher_code'];
             }
             if ($old['voided_at'] !== null) {
                 throw new RuntimeException('Transaksi yang sudah dibatalkan tidak dapat diubah. Pulihkan terlebih dahulu.');
