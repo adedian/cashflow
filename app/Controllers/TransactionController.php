@@ -14,6 +14,7 @@ use App\Services\Filters;
 use App\Services\LedgerService;
 use App\Services\LinkError;
 use App\Services\LinkService;
+use App\Services\MirrorService;
 use App\Services\PartyService;
 use App\Services\TxLinkService;
 use App\Services\Version;
@@ -86,9 +87,11 @@ final class TransactionController extends Controller
         if ($this->can('transactions.create')) {
             $actions .= '<a class="btn btn-light" href="' . e(url('/transactions/new')) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah transaksi</a>';
         }
-        if ($this->can('transactions.edit') && $t['voided_at'] === null) {
+        if ($this->can('transactions.edit') && $t['voided_at'] === null && empty($t['mirror_of'])) {
             $actions .= '<a class="btn btn-orange" href="' . e(url('/transactions/' . $t['id'] . '/edit')) . '"><svg class="i i-sm"><use href="#i-edit"/></svg>Ubah</a>';
         }
+        $mirrorSrc = !empty($t['mirror_of']) ? MirrorService::sourceOf((int) $t['mirror_of']) : null;   // bila ini mutasi lawan otomatis: transaksi asalnya
+        $mirrorOut = empty($t['mirror_of']) ? MirrorService::mirrorOf((int) $t['id']) : null;          // bila ini transaksi asal: mutasi lawannya
         Page::set(['title' => 'Detail transaksi', 'subtitle' => ($t['voucher_code'] ?: 'Tanpa kode bukti') . ' · ' . fmt_date($t['tx_date']), 'actions' => $actions, 'scripts' => ['tx-nav.js']]);
         // keterhubungan: sumber yang dibayar/diterima/direalisasikan lewat transaksi ini (satu sumber per baris uraian) + rujukan historis
         $related = ['links' => [], 'legacy' => Db::all('SELECT id, kind, customer, invoice_no, paid, pay_ref FROM invoices WHERE pay_tx_id = ? ORDER BY id', [(int) $t['id']])];
@@ -110,7 +113,8 @@ final class TransactionController extends Controller
         if ($this->isAdmin() && trim((string) ($t['counterparty_detail'] ?? '')) !== '') {
             $cpHolder = (string) Db::val('SELECT account_holder FROM counterparty_accounts WHERE label = ?', [$t['counterparty_detail']]);
         }
-        return $this->view('transactions/show', ['cpHolder' => $cpHolder, 't' => $t,'lines' => TransactionService::lines($t), 'itemRows' => TransactionService::itemRows((int) $t['id']), 'hist' => $hist, 'isAdmin' => $this->isAdmin(), 'canDelete' => $this->can('transactions.delete'), 'related' => $related, 'fcDecision' => $fcDecision]);
+        return $this->view('transactions/show', ['cpHolder' => $cpHolder, 't' => $t,'lines' => TransactionService::lines($t), 'itemRows' => TransactionService::itemRows((int) $t['id']), 'hist' => $hist, 'isAdmin' => $this->isAdmin(), 'canDelete' => $this->can('transactions.delete'), 'related' => $related, 'fcDecision' => $fcDecision,
+            'mirrorSrc' => $mirrorSrc, 'mirrorOut' => $mirrorOut]);
     }
 
     private function load(int $id): array
@@ -182,6 +186,10 @@ final class TransactionController extends Controller
     public function edit(string $id): Response
     {
         $t = $this->load((int) $id);
+        if (!empty($t['mirror_of'])) {
+            $this->flash('error', MirrorService::ownedMessage((int) $t['mirror_of']));
+            return $this->redirect('/transactions/' . (int) $id);
+        }
         if ($t['voided_at'] !== null) {
             $this->flash('error', 'Transaksi dibatalkan tidak dapat diubah. Pulihkan terlebih dahulu.');
             return $this->redirect('/transactions/' . (int) $id);
@@ -397,6 +405,10 @@ final class TransactionController extends Controller
             }
         } elseif (!empty($t['lines'])) {
             foreach ($t['lines'] as $l) {
+                if (($l['pph_pct'] ?? null) !== null) {
+                    $t['pph_cut_rate'] = TransactionService::pctText($l['pph_pct']);   // baris potongan PPh otomatis: tampil sebagai kotak persentase, bukan baris biasa
+                    continue;
+                }
                 $rows[] = ['description' => $l['description'], 'amount' => money($l['amount'], false), 'category_id' => $l['category_id'] ?? '', 'project_id' => $l['project_id'] ?? '',
                     'source_ref' => (string) ($l['source_ref'] ?? ''), 'note' => (string) ($l['note'] ?? '')];
             }
@@ -416,7 +428,7 @@ final class TransactionController extends Controller
         $resp = $this->view('transactions/form', [
             't' => $t, 'errors' => $errors, 'id' => $id, 'warn' => $warn, 'lineRows' => $rows,
             'accounts' => Lookup::accounts(), 'categories' => Lookup::categories(), 'projects' => Lookup::projects(),
-            'counterpartyAccounts' => Lookup::counterpartyAccounts(),
+            'counterpartyAccounts' => Lookup::counterpartyAccounts(), 'mirrorMap' => MirrorService::partyMap(),
             'parties' => \App\Services\PartyService::options((string) ($t['counterparty'] ?? '')),
             'refInfos' => $refInfos,
             'suppliers' => Db::all('SELECT name FROM suppliers WHERE is_active = 1 ORDER BY name'),

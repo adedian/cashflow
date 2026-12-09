@@ -33,7 +33,8 @@ final class MasterController extends Controller
         } elseif ($tab === 'projects') {
             $data['rows'] = Db::all('SELECT p.*, (SELECT COUNT(DISTINCT t.id) FROM transactions t LEFT JOIN transaction_items i ON i.transaction_id = t.id WHERE t.voided_at IS NULL AND (t.project_id = p.id OR i.project_id = p.id)) AS n FROM projects p ORDER BY p.name');
         } elseif ($tab === 'accounts') {
-            $data['rows'] = Db::all('SELECT a.*, (SELECT COUNT(*) FROM transactions t WHERE t.account_id = a.id) AS n FROM accounts a ORDER BY a.sort_order, a.id');
+            $data['rows'] = Db::all('SELECT a.*, (SELECT COUNT(*) FROM transactions t WHERE t.account_id = a.id) AS n, pt.name AS party_name FROM accounts a LEFT JOIN parties pt ON pt.id = a.party_id ORDER BY a.sort_order, a.id');
+            $data['partyOpts'] = Db::all('SELECT id, name FROM parties WHERE is_active = 1 OR id IN (SELECT party_id FROM accounts WHERE party_id IS NOT NULL) ORDER BY name');   // pilihan "Pihak terkait" (mutasi lawan otomatis)
             $editId = $this->req->int('edit', 0);
             $data['edit'] = null;
             foreach ($data['rows'] as $r) {
@@ -191,8 +192,21 @@ final class MasterController extends Controller
         $hint = $no !== null ? substr($no, -4) : (preg_replace('/\D/', '', $this->name('acct_hint', 8)) ?: null);
         $show = $this->req->bool('show_on_dashboard') ? 1 : 0;
         $vsee = $this->req->bool('viewer_can_see_no') ? 1 : 0;
+        // Pihak terkait: transaksi dengan Pihak ini otomatis menghasilkan mutasi lawan di rekening ini (MirrorService). Satu Pihak = satu rekening.
+        $partyId = $this->req->int('party_id', 0);
+        if ($partyId > 0) {
+            $curParty = $id === '' ? 0 : (int) Db::val('SELECT COALESCE(party_id, 0) FROM accounts WHERE id = ?', [(int) $id]);
+            if (!Db::val('SELECT id FROM parties WHERE id = ? AND (is_active = 1 OR id = ?)', [$partyId, $curParty])) {
+                $this->flash('error', 'Pihak terkait tidak valid.');
+                return $this->back($retry);
+            }
+            if ($other = Db::one('SELECT name FROM accounts WHERE party_id = ? AND id <> ? LIMIT 1', [$partyId, (int) $id])) {
+                $this->flash('error', 'Pihak itu sudah dipakai rekening ' . $other['name'] . '. Satu Pihak hanya boleh mewakili satu rekening.');
+                return $this->back($retry);
+            }
+        }
         // awalan kode bukti otomatis (BM/BK bila kosong); 1–10 huruf/angka
-        $info = ['bank_name' => $bank, 'account_holder' => $holder, 'account_no' => $no, 'show_on_dashboard' => $show, 'viewer_can_see_no' => $vsee,
+        $info = ['bank_name' => $bank, 'account_holder' => $holder, 'account_no' => $no, 'show_on_dashboard' => $show, 'viewer_can_see_no' => $vsee, 'party_id' => $partyId > 0 ? $partyId : null,
             'voucher_prefix_in' => \App\Services\VoucherCode::cleanPrefix($this->req->str('voucher_prefix_in')), 'voucher_prefix_out' => \App\Services\VoucherCode::cleanPrefix($this->req->str('voucher_prefix_out'))];
         Db::tx(function () use ($id, $name, $limit, $hint, $sort, $info) {
             if ($id === '') {
@@ -220,8 +234,8 @@ final class MasterController extends Controller
                 // nomor lengkap tidak ditulis ke audit log; hanya 4 digit terakhir
                 Audit::log(
                     'account_update', 'account', $id, "Ubah rekening $name",
-                    ['name' => $old['name'], 'credit_limit' => $old['credit_limit'], 'is_active' => $old['is_active'], 'bank_name' => $old['bank_name'], 'account_holder' => $old['account_holder'], 'account_no' => self::maskNo($old['account_no']), 'show_on_dashboard' => $old['show_on_dashboard'], 'viewer_can_see_no' => $old['viewer_can_see_no']],
-                    ['name' => $name, 'credit_limit' => $limit, 'is_active' => $active, 'bank_name' => $info['bank_name'], 'account_holder' => $info['account_holder'], 'account_no' => self::maskNo($info['account_no']), 'show_on_dashboard' => $show, 'viewer_can_see_no' => $vsee]
+                    ['name' => $old['name'], 'credit_limit' => $old['credit_limit'], 'is_active' => $old['is_active'], 'bank_name' => $old['bank_name'], 'account_holder' => $old['account_holder'], 'account_no' => self::maskNo($old['account_no']), 'party_id' => $old['party_id'] ?? null, 'show_on_dashboard' => $old['show_on_dashboard'], 'viewer_can_see_no' => $old['viewer_can_see_no']],
+                    ['name' => $name, 'credit_limit' => $limit, 'is_active' => $active, 'bank_name' => $info['bank_name'], 'account_holder' => $info['account_holder'], 'account_no' => self::maskNo($info['account_no']), 'party_id' => $info['party_id'], 'show_on_dashboard' => $show, 'viewer_can_see_no' => $vsee]
                 );
             }
             Version::bump('master');

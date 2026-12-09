@@ -62,7 +62,8 @@ $net = bcsub($res['sum_debit'], $res['sum_credit'], 2);
         <td data-label="Nomor Bukti" class="nowrap c-code"><?php if (can_export() && !$void && !empty($t['voucher_code'])): /* klik Nomor Bukti = pratinjau/cetak bukti BK/BM transaksi ini (pakai dialog Cetak Detail) */ ?><a href="#" class="code-print"data-export="bukti" data-export-title="Bukti Bank (BK/BM)" data-export-query="ids=<?= (int) $t['id'] ?>" title="Cetak bukti <?= e($t['voucher_code']) ?>"><?= e($t['voucher_code']) ?></a><?php else: ?><?= e($t['voucher_code'] ?? '') ?><?php endif; ?></td>
         <td data-label="Rekening Lawan" class="c-party">
           <?= e($t['counterparty'] ?? '') ?>
-          <?php if ($isAdmin && !empty($t['counterparty_detail'])): ?><div class="sub"><?= e(cp_label($t['counterparty_detail'])) ?></div><?php endif; ?>
+          <?php if ($isAdmin && !empty($t['counterparty_detail'])): ?><div class="sub"><?= e(cp_label($t['counterparty_detail'])) ?></div>
+          <?php elseif ($isAdmin && !empty($t['src_detail'])): ?><div class="sub"><?= e($t['src_detail']) ?></div><?php endif; ?>
         </td>
         <td data-label="Keterangan" class="desc">
           <a href="<?= e(url('/transactions/' . (int) $t['id'])) ?>" style="color:inherit;font-weight:600"><?= e($t['description'] ?: '(tanpa keterangan)') ?></a>

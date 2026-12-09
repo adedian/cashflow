@@ -1044,6 +1044,12 @@ table.tbl.tx, .tbl.tx th, .tbl.tx td, .tbl.tx td .sub, .tbl.tx td .pill, .tbl.tx
 .lines { display: flex; flex-direction: column; gap: 8px; }
 .line-head, .line-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) 140px minmax(0, 1.2fr) 40px; gap: 8px; align-items: center; }
 .line-row .line-hint { grid-column: 1 / -1; }
+.pph-cut-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.pph-cut { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.pph-cut[hidden], .line-pph[hidden] { display: none; }
+.pph-cut label { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.pph-cut .input { width: 110px; }
+.line-pph .input[readonly] { background: #f6f7fb; }
 .line-row .line-hint[hidden] { display: none; }
 .line-ref { min-width: 0; width: 100%; }
 .line-pick-ref { grid-column: auto; }

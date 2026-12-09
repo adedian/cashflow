@@ -176,10 +176,55 @@ final class TransactionService
                 $err['counterparty_detail'] = 'Pilih rekening lawan dari daftar (tambahkan di Master Data jika belum ada).';
             }
         }
+        $err += MirrorService::validate($d);   // Pihak = rekening internal: mutasi lawan otomatis (rekening beda, tanggal sah)
         return [$d, $err];
     }
 
     public const MAX_LINES = 30;
+
+    /** Persentase tersimpan -> teks tampil ("2", "1,5"). */
+    public static function pctText($pct): string
+    {
+        return str_replace('.', ',', rtrim(rtrim(bcadd((string) $pct, '0', 3), '0'), '.'));
+    }
+
+    /**
+     * Potongan PPh dari formulir (pph_cut_rate; kosong = tidak ada). Rumus PERSIS:
+     *   DPP = Σ nominal uraian ÷ 0,11;  Potongan PPh = (persentase ÷ 100) × DPP,  dibulatkan setengah ke atas, 2 desimal.
+     * Persentase "2" = 2% (2 ÷ 100). Dasar = jumlah semua uraian biasa (tanpa baris potongan itu sendiri) sehingga nominal uraian asli tidak
+     * berubah dan menyimpan ulang tidak menghitung ganda (baris potongan tidak ikut dikirim formulir; selalu dibuat ulang dari persentase).
+     * Baris potongan memakai kategori & proyek baris biasa pertama yang punya, bernilai negatif, dan menyimpan persentasenya.
+     * @return array{0:?array,1:?string} [baris potongan atau null, pesan galat atau null]
+     */
+    public static function pphCut(array $in, array $lines, string $base): array
+    {
+        $raw = trim((string) ($in['pph_cut_rate'] ?? ''));
+        if ($raw === '') {
+            return [null, null];
+        }
+        $r = str_replace(['%', ' '], '', $raw);
+        $r = preg_match('/^\d+,\d+$/', $r) ? str_replace(',', '.', $r) : $r;
+        if (!preg_match('/^\d{1,3}(\.\d{1,3})?$/', $r) || bccomp($r, '0', 3) <= 0 || bccomp($r, '100', 3) > 0) {
+            return [null, 'Persentase potongan PPh harus lebih dari 0 dan paling besar 100 (%), maksimal 3 desimal (mis. 2 atau 1,5).'];
+        }
+        if (bccomp($base, '0', 2) <= 0) {
+            return [null, 'Potongan PPh membutuhkan jumlah uraian yang lebih dari nol.'];
+        }
+        $rate = bcadd($r, '0', 3);
+        $dpp = bcdiv($base, '0.11', 6);
+        $cut = bcadd(bcdiv(bcmul($dpp, $rate, 6), '100', 6), '0.005', 2);
+        if (bccomp($cut, '9999999999999.99', 2) > 0 || bccomp($cut, $base, 2) >= 0) {
+            return [null, 'Potongan PPh tidak valid: nilainya melebihi total uraian. Periksa persentase.'];
+        }
+        $cat = null;
+        $proj = null;
+        foreach ($lines as $l) {
+            $cat ??= $l['category_id'] ?? null;
+            $proj ??= $l['project_id'] ?? null;
+        }
+        return [['description' => 'Potongan PPh ' . self::pctText($rate) . '%', 'category_id' => $cat, 'project_id' => $proj, 'amount' => '-' . $cut,
+            'source_ref' => null, 'ref_no' => null, 'note' => null, 'pph_pct' => $rate, '_row' => count($lines) + 1], null];
+    }
 
     /**
      * Baris uraian dari formulir. Bentuk baru: line_desc[] + line_cat[] + line_proj[] + line_amount[] (baris kosong diabaikan,
@@ -261,10 +306,19 @@ final class TransactionService
             $err['items'] = 'Isi minimal satu uraian beserta jumlahnya.';
             return [[], null, $err, ''];
         }
+        $summary = mb_substr(implode(' · ', array_column($lines, 'description')), 0, 500);   // ringkasan tanpa baris potongan PPh
+        // "Tambah Potongan PPh": baris uraian otomatis bernilai negatif, dihitung ulang di sini (bukan percaya angka dari browser)
+        [$cut, $cutErr] = self::pphCut($in, $lines, $total);
+        if ($cutErr !== null) {
+            $err['pph_cut_rate'] = $cutErr;
+            $err['items'] ??= $cutErr;
+        } elseif ($cut !== null) {
+            $lines[] = $cut;
+            $total = bcadd($total, (string) $cut['amount'], 2);   // amount negatif
+        }
         if (!isset($err['items']) && ($m = $bad($total)) !== null) {
             $err['items'] = 'Total ' . lcfirst($m);
         }
-        $summary = mb_substr(implode(' · ', array_column($lines, 'description')), 0, 500);
         return [$lines, $err ? null : $total, $err, $summary];
     }
 
@@ -276,7 +330,7 @@ final class TransactionService
     public static function lines(array $tx): array
     {
         if (!empty($tx['id'])) {
-            $rows = Db::all('SELECT description, category_id, project_id, source_ref, ref_no, note, amount FROM transaction_items WHERE transaction_id = ? ORDER BY line_no', [(int) $tx['id']]);
+            $rows = Db::all('SELECT description, category_id, project_id, source_ref, ref_no, note, pph_pct, amount FROM transaction_items WHERE transaction_id = ? ORDER BY line_no', [(int) $tx['id']]);
             if ($rows) {
                 return array_map(static fn($r) => [
                     'description' => (string) $r['description'],
@@ -286,6 +340,7 @@ final class TransactionService
                     'source_ref' => $r['source_ref'] !== null && $r['source_ref'] !== '' ? (string) $r['source_ref'] : null,
                     'ref_no' => $r['ref_no'] !== null && $r['ref_no'] !== '' ? (string) $r['ref_no'] : null,
                     'note' => $r['note'] !== null && $r['note'] !== '' ? (string) $r['note'] : null,
+                    'pph_pct' => $r['pph_pct'] !== null ? (string) $r['pph_pct'] : null,
                 ], $rows);
             }
         }
@@ -312,7 +367,7 @@ final class TransactionService
     public static function itemRows(int $txId): array
     {
         return Db::all(
-            'SELECT i.line_no, i.description, i.amount, i.category_id, i.project_id, i.source_ref, i.ref_no, i.note, c.name AS category_name, p.name AS project_name
+            'SELECT i.line_no, i.description, i.amount, i.category_id, i.project_id, i.source_ref, i.ref_no, i.note, i.pph_pct, c.name AS category_name, p.name AS project_name
              FROM transaction_items i LEFT JOIN categories c ON c.id = i.category_id LEFT JOIN projects p ON p.id = i.project_id
              WHERE i.transaction_id = ? ORDER BY i.line_no',
             [$txId]
@@ -327,7 +382,7 @@ final class TransactionService
             Db::insert('transaction_items', [
                 'transaction_id' => $txId, 'line_no' => $i + 1, 'description' => $l['description'],
                 'category_id' => $l['category_id'] ?? null, 'project_id' => $l['project_id'] ?? null, 'amount' => $l['amount'],
-                'source_ref' => $l['source_ref'] ?? null, 'ref_no' => $l['ref_no'] ?? null, 'note' => $l['note'] ?? null,
+                'source_ref' => $l['source_ref'] ?? null, 'ref_no' => $l['ref_no'] ?? null, 'note' => $l['note'] ?? null, 'pph_pct' => $l['pph_pct'] ?? null,
             ]);
         }
     }
@@ -356,7 +411,7 @@ final class TransactionService
         if ($refs === null && $ref !== null) {
             $refs = $ref;   // pemanggil lama: satu referensi (string) untuk seluruh transaksi
         }
-        $lock = ($d['voucher_code'] ?? null) === null ? VoucherCode::lock('transactions') : null;   // nomor bukti dihitung di bawah kunci agar tak ganda
+        $lock = VoucherCode::lock('transactions');   // nomor bukti (juga milik mutasi lawan otomatis) dihitung di bawah kunci agar tak ganda
         try {
             return (int) Db::tx(function () use ($d, $lines, $userId, $idemKey, $refs, $confirmDup) {
                 $seq = (int) Db::val('SELECT COALESCE(MAX(seq), 0) + 1 FROM transactions WHERE account_id = ?', [$d['account_id']]);
@@ -372,6 +427,7 @@ final class TransactionService
                 if ($refs !== null && $refs !== []) {
                     TxLinkService::sync($id, $d, $refs, $userId, $confirmDup);   // LinkError -> seluruh penyimpanan dibatalkan
                 }
+                MirrorService::sync($id, $userId);   // Pihak = rekening internal -> mutasi lawan otomatis (atomik)
                 Version::bump('transactions');
                 return $id;
             });
@@ -402,6 +458,9 @@ final class TransactionService
             $old = Db::one('SELECT * FROM transactions WHERE id = ? FOR UPDATE', [$id]);
             if (!$old) {
                 throw new RuntimeException('Transaksi tidak ditemukan.');
+            }
+            if (!empty($old['mirror_of'])) {
+                throw new RuntimeException(MirrorService::ownedMessage((int) $old['mirror_of']));
             }
             $d['voucher_code'] = $d['voucher_code'] ?? ((string) ($old['voucher_code'] ?? '') !== '' ? (string) $old['voucher_code'] : self::newCode($d));
             // Kode otomatis: bila kode tersimpan adalah nomor TERAKHIR pada awalan & bulannya dan ada celah nomor di bawahnya (mis. 010 terlewat
@@ -436,6 +495,7 @@ final class TransactionService
                 // form lama tanpa kolom referensi: tautan dipertahankan, tetapi arah/nominal baru harus tetap muat pada sumbernya
                 TxLinkService::sync($id, $d, $links[0]['type'] . ':' . $links[0]['id'], $userId, true);
             }
+            MirrorService::sync($id, $userId);   // ikutkan perubahan ke mutasi lawan (buat / perbarui / batalkan)
             Version::bump('transactions');
         });
         } finally {
@@ -454,28 +514,41 @@ final class TransactionService
             if (!$old) {
                 throw new RuntimeException('Transaksi tidak ditemukan.');
             }
+            if (!empty($old['mirror_of'])) {
+                throw new RuntimeException(MirrorService::ownedMessage((int) $old['mirror_of']));
+            }
             if ($old['voided_at'] !== null) {
                 throw new RuntimeException('Transaksi sudah dibatalkan.');
             }
             Db::q('UPDATE transactions SET voided_at = NOW(), voided_by = ?, void_reason = ? WHERE id = ?', [$userId, $reason, $id]);
             Audit::log('tx_void', 'transaction', (string) $id, 'Batalkan (void): ' . self::summaryLine($old) . ' — ' . $reason, self::pick($old), ['voided' => true, 'reason' => $reason]);
             TxLinkService::onVoid($id);   // pembayaran/penerimaan/realisasi yang bertaut tidak lagi dihitung
+            MirrorService::onVoid($id, $userId, $reason);   // mutasi lawan otomatis ikut dibatalkan
             Version::bump('transactions');
         });
     }
 
     public static function restore(int $id, int $userId): void
     {
-        Db::tx(function () use ($id, $userId) {
-            $old = Db::one('SELECT * FROM transactions WHERE id = ? FOR UPDATE', [$id]);
-            if (!$old || $old['voided_at'] === null) {
-                throw new RuntimeException('Transaksi tidak ditemukan atau tidak dalam keadaan dibatalkan.');
-            }
-            Db::q('UPDATE transactions SET voided_at = NULL, voided_by = NULL, void_reason = NULL, updated_by = ? WHERE id = ?', [$userId, $id]);
-            Audit::log('tx_restore', 'transaction', (string) $id, 'Pulihkan transaksi: ' . self::summaryLine($old), ['voided' => true], ['voided' => false]);
-            TxLinkService::onRestore($id);   // dihitung lagi bila masih muat dalam sisa sumbernya
-            Version::bump('transactions');
-        });
+        $lock = VoucherCode::lock('transactions');   // mutasi lawan otomatis bisa dibuat lagi: kode buktinya dihitung di bawah kunci
+        try {
+            Db::tx(function () use ($id, $userId) {
+                $old = Db::one('SELECT * FROM transactions WHERE id = ? FOR UPDATE', [$id]);
+                if (!$old || $old['voided_at'] === null) {
+                    throw new RuntimeException('Transaksi tidak ditemukan atau tidak dalam keadaan dibatalkan.');
+                }
+                if (!empty($old['mirror_of'])) {
+                    throw new RuntimeException(MirrorService::ownedMessage((int) $old['mirror_of']));
+                }
+                Db::q('UPDATE transactions SET voided_at = NULL, voided_by = NULL, void_reason = NULL, updated_by = ? WHERE id = ?', [$userId, $id]);
+                Audit::log('tx_restore', 'transaction', (string) $id, 'Pulihkan transaksi: ' . self::summaryLine($old), ['voided' => true], ['voided' => false]);
+                TxLinkService::onRestore($id);   // dihitung lagi bila masih muat dalam sisa sumbernya
+                MirrorService::onRestore($id, $userId);   // mutasi lawan otomatis dipulihkan / dibuat lagi sesuai Pihak
+                Version::bump('transactions');
+            });
+        } finally {
+            VoucherCode::unlock($lock);
+        }
     }
 
     private static function pick(array $r): array

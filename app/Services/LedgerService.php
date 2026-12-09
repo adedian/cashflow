@@ -403,10 +403,19 @@ final class LedgerService
             $in = implode(',', $ids);
             $byId = [];
             foreach (Db::all(
-                "SELECT t.*, a.name AS account_name, a.code AS account_code, a.balance_mode, c.name AS category_name, c.kind AS category_kind, p.name AS project_name
+                "SELECT t.*, a.name AS account_name, a.code AS account_code, a.balance_mode, c.name AS category_name, c.kind AS category_kind, p.name AS project_name,
+                        sa.name AS src_account_name, sa.bank_name AS src_bank_name, sa.account_no AS src_account_no
                  FROM transactions t JOIN accounts a ON a.id = t.account_id LEFT JOIN categories c ON c.id = t.category_id LEFT JOIN projects p ON p.id = t.project_id
+                 LEFT JOIN transactions sx ON sx.id = t.mirror_of LEFT JOIN accounts sa ON sa.id = sx.account_id
                  WHERE t.id IN ($in)"
             ) as $r) {
+                // mutasi lawan otomatis (mirror_of): kolom Rekening Lawan menampilkan REKENING SUMBER transaksi asal (diturunkan saat tampil,
+                // jadi data lama ikut benar); Pihak yang tersimpan pada mutasi itu dipakai bila ada
+                if (!empty($r['mirror_of']) && trim((string) ($r['counterparty'] ?? '')) === '' && $r['src_account_name'] !== null) {
+                    $r['counterparty'] = $r['src_account_name'];
+                    $r['src_detail'] = trim(((string) $r['src_bank_name']) . ' ' . ((string) $r['src_account_no']));
+                }
+                unset($r['src_bank_name'], $r['src_account_no']);
                 $r['running'] = null;
                 $byId[(int) $r['id']] = $r;
             }

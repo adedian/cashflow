@@ -113,11 +113,60 @@
   var onLinesChange = null;       // diisi blok No. Invoice/PO (cek sisa terhadap total)
   var refreshLines = function () {};   // diisi saat baris uraian ada: hitung ulang total (dipanggil setelah isian otomatis)
   var lineBox = document.getElementById('lineRows');
-  function totalNum() {
+  function baseNum() {   // jumlah semua uraian biasa (tanpa baris potongan PPh)
     var t = 0;
     if (lineBox) Array.prototype.forEach.call(lineBox.querySelectorAll('.line-amt'), function (i) { var n = num(i.value); if (n !== null) t += n; });
     return Math.round(t * 100) / 100;
   }
+  /* Potongan PPh = persentase ÷ 100 × (Σ uraian ÷ 0,11) = persentase × Σ uraian ÷ 11 (dibulatkan ke sen). Hanya tampilan: server menghitung ulang. */
+  var pphEl = { box: document.getElementById('pphCutBox'), inp: document.getElementById('pph_cut_rate'), row: document.getElementById('pphCutRow') };
+  function pphRate() {
+    if (!pphEl.inp || pphEl.inp.disabled) return null;
+    var r = num(pphEl.inp.value);
+    return r !== null && r > 0 && r <= 100 ? r : null;
+  }
+  function pphCutNum() {
+    var r = pphRate(), b = Math.round(baseNum() * 100);
+    return r === null || b <= 0 ? 0 : Math.round(r * b / 11) / 100;
+  }
+  function totalNum() { return Math.round((baseNum() - pphCutNum()) * 100) / 100; }
+  var idr = function (n) { return n.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); };
+  function pphPaint() {   // baris potongan (hanya tampil) + rumusnya; tampil hanya bila fitur aktif
+    if (!pphEl.row) return;
+    var on = pphEl.inp && !pphEl.inp.disabled, r = pphRate(), base = baseNum(), cut = pphCutNum();
+    pphEl.row.hidden = !on;
+    if (!on) return;
+    var rt = r === null ? '…' : String(r).replace('.', ',');
+    document.getElementById('pphCutDesc').value = 'Potongan PPh ' + rt + '%';
+    document.getElementById('pphCutAmt').value = cut ? '-' + idr(cut) : '';
+    // kategori & proyek baris potongan = milik baris biasa pertama yang punya (sama dengan aturan server)
+    var pick = function (cls, none) {
+      var sels = lineBox ? lineBox.querySelectorAll(cls) : [], out = none;
+      Array.prototype.some.call(sels, function (s) { if (s.value && s.selectedIndex >= 0) { out = s.options[s.selectedIndex].text; return true; } return false; });
+      return out;
+    };
+    document.getElementById('pphCutCat').value = pick('.line-cat', 'mengikuti uraian pertama');
+    document.getElementById('pphCutProj').value = pick('.line-proj', 'mengikuti uraian pertama');
+    var h = document.getElementById('pphCutHint');
+    if (r === null) h.textContent = 'Isi persentase PPh (mis. 2). Rumus: persentase × (jumlah uraian ÷ 0,11).';
+    else if (base <= 0) h.textContent = 'Potongan PPh dihitung dari jumlah uraian; isi jumlah uraian lebih dulu.';
+    else h.textContent = 'DPP = Rp ' + idr(Math.round(base / 0.11 * 100) / 100) + ' (jumlah uraian Rp ' + idr(base) + ' ÷ 0,11) · Potongan PPh = ' + rt + '% × DPP = Rp ' + idr(cut) + '. Jumlah uraian asli tidak berubah.';
+  }
+  function pphSet(on) {   // aktif/nonaktif: nonaktif = persentase dikosongkan & tidak terkirim (perhitungan ikut mati)
+    if (!pphEl.inp) return;
+    pphEl.inp.disabled = !on;
+    if (!on) pphEl.inp.value = '';
+    pphEl.box.hidden = !on;
+    if (on) pphEl.inp.focus();
+    if (typeof refreshLines === 'function') refreshLines();
+  }
+  (function () {
+    var b = document.getElementById('pphCutBtn'), off = document.getElementById('pphCutOff'), del = document.getElementById('pphCutDel');
+    if (b) b.addEventListener('click', function () { if (pphEl.inp && !pphEl.inp.disabled) pphEl.inp.focus(); else pphSet(true); });
+    if (off) off.addEventListener('click', function () { pphSet(false); });
+    if (del) del.addEventListener('click', function () { pphSet(false); });
+    if (pphEl.inp) pphEl.inp.addEventListener('input', function () { if (typeof refreshLines === 'function') refreshLines(); });
+  })();
   if (lineBox) {
     var totalEl = document.getElementById('txTotal');
     var addBtn = document.getElementById('lineAdd');
@@ -130,10 +179,13 @@
         var d = r.querySelector('.line-desc'), a = r.querySelector('.line-amt');
         if (i === 0) { d.id = 'description'; a.id = 'amount'; } else { d.removeAttribute('id'); a.removeAttribute('id'); }
       });
+      pphPaint();
       if (totalEl) { var t = totalNum(); totalEl.value = t.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); totalEl.classList.toggle('neg', t < 0); }
       if (addBtn) addBtn.disabled = rows.length >= max;
       if (onLinesChange) onLinesChange();
     };
+    // kategori / proyek baris berubah -> baris potongan PPh (mengikuti baris pertama yang punya) ikut diperbarui
+    lineBox.addEventListener('change', function (e) { if (e.target.classList && (e.target.classList.contains('line-cat') || e.target.classList.contains('line-proj'))) refresh(); });
     lineBox.addEventListener('input', function (e) {
       if (e.target.dataset && e.target.dataset.auto) delete e.target.dataset.auto;   // ketikan pengguna menggantikan isian otomatis
       if (e.target.classList.contains('line-amt')) refresh();
@@ -218,6 +270,27 @@
     });
   }
 
+  /* --- Pihak = rekening internal (mis. Pihak "Pinjaman Bank" = rekening BCA Loan): beri tahu bahwa mutasi lawannya otomatis tercatat di rekening itu. --- */
+  (function () {
+    var party = document.getElementById('counterparty'), acct = document.getElementById('account_id'), box = document.getElementById('mirrorHint');
+    if (!party || !box) return;
+    var map = {}; try { map = JSON.parse(box.getAttribute('data-map') || '{}') || {}; } catch (e) { map = {}; }
+    var dirs = document.querySelectorAll('input[name=direction]');
+    var render = function () {
+      var target = map[String(party.value || '').trim().toLowerCase()];
+      var from = acct && acct.selectedIndex >= 0 ? acct.options[acct.selectedIndex].text : '';
+      if (!target) { box.hidden = true; box.textContent = ''; return; }
+      var d = document.querySelector('input[name=direction]:checked');
+      var what = d && d.value === 'in' ? 'keluar' : (d ? 'masuk' : 'berlawanan');
+      box.hidden = false;
+      box.textContent = 'Pihak ini adalah rekening ' + target + '. Saat disimpan, mutasi ' + what + ' otomatis tercatat di ' + target
+        + (from && acct.value ? ' (lawan dari ' + from + ')' : '') + ' — tidak perlu diinput manual di sana.';
+    };
+    party.addEventListener('change', render);
+    if (acct) acct.addEventListener('change', render);
+    Array.prototype.forEach.call(dirs, function (r) { r.addEventListener('change', render); });
+    render();
+  })();
   /* --- Pihak ↔ Bank/rekening pihak saling terhubung: memilih Pihak mengisi rekening miliknya (rekening pertama bila beberapa);
          memilih rekening mengisi Pihak pemiliknya. Pemilik rekening dibaca dari data-party pada opsi (master Rekening Lawan). --- */
   (function () {
