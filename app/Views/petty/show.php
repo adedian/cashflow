@@ -35,6 +35,7 @@ $void = $e['voided_at'] !== null;
       </dd>
     <?php endif; ?>
     <dt>Catatan</dt><dd><?= e($e['note'] ?: '-') ?></dd>
+    <dt>Status data</dt><dd><?= !empty($e['incomplete']) ? '<span class="pill pill-red">Belum komplit</span>' : '<span class="pill pill-green">Komplit</span>' ?></dd>
     <dt>Dicatat</dt><dd><?= e($e['created_name'] ?? '-') ?> · <?= e(fmt_date($e['created_at'], 'd/m/Y H:i')) ?></dd>
   </dl>
   <?php if ($canDelete && !$void): ?>

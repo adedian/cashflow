@@ -139,6 +139,8 @@ final class PettyCashService
             'counterparty' => mb_substr(trim((string) ($in['counterparty'] ?? '')), 0, 255) ?: null,
             'category_id' => $cat > 0 ? $cat : null, 'project_id' => $proj > 0 ? $proj : null, 'source_account_id' => $src ?: null,
             'note' => mb_substr(trim((string) ($in['note'] ?? '')), 0, 500) ?: null,
+            // kiriman tanpa field = pertahankan nilai lama (catatan lama); tidak dicentang = komplit
+            'incomplete' => array_key_exists('incomplete', $in) ? (!empty($in['incomplete']) && (string) $in['incomplete'] !== '0' ? 1 : 0) : (int) ($existing['incomplete'] ?? 0),
             'lines' => $lines,   // null = tidak ada rincian untuk disimpan (isi ulang); dilepas sebelum insert/update
         ];
         return [$d, $err];
@@ -276,6 +278,7 @@ final class PettyCashService
                 }
                 $lines = $d['lines'] ?? null;
                 $d = array_diff_key($d, ['lines' => 1]);
+                self::ensureParty($d);
                 $id = Db::insert('petty_cash_entries', $d + ['voucher_code' => $code, 'transaction_id' => $txId, 'created_by' => $userId]);
                 self::saveLines($id, $lines);
                 Audit::log('petty_create', 'petty_cash', (string) $id, $code . ' ' . $d['kind'] . ' ' . $d['amount'] . ' — ' . mb_substr($d['description'], 0, 120), null, $d + ['voucher_code' => $code, 'transaction_id' => $txId, 'lines' => self::linesText($lines)]);
@@ -285,6 +288,30 @@ final class PettyCashService
         } finally {
             VoucherCode::unlock($lock);
         }
+    }
+
+    /**
+     * Penerima / pengambil / penyetor otomatis masuk master Pihak bila belum ada (nama disamakan dengan huruf di master),
+     * sehingga tampil di dropdown Pihak (Kas Kecil & Transaksi). Isi ulang tidak memakai penerima.
+     */
+    private static function ensureParty(array &$d): void
+    {
+        if (($d['kind'] ?? '') === 'topup' || ($d['counterparty'] ?? null) === null) {
+            return;
+        }
+        $name = PartyService::clean((string) $d['counterparty']);
+        if ($name === '') {
+            $d['counterparty'] = null;
+            return;
+        }
+        $canon = PartyService::canonical($name);
+        if ($canon === null) {
+            $pid = Db::insert('parties', ['name' => $name]);
+            Audit::log('party_create', 'party', (string) $pid, "Tambah pihak $name (dari Kas Kecil)", null, ['name' => $name]);
+            Version::bump('master');
+            $canon = $name;
+        }
+        $d['counterparty'] = $canon;
     }
 
     /** Transaksi bank keluar untuk isi ulang kas kecil (lewat TransactionService agar kode bukti, audit & saldo konsisten). */
@@ -312,7 +339,9 @@ final class PettyCashService
             if ($old['voided_at'] !== null) {
                 throw new RuntimeException('Catatan yang sudah dibatalkan tidak dapat diubah. Pulihkan terlebih dahulu.');
             }
-            $set = array_intersect_key($d, array_flip(['entry_date', 'amount', 'description', 'counterparty', 'category_id', 'project_id', 'note'])) + ['updated_by' => $userId];
+            $d['kind'] = $old['kind'];
+            self::ensureParty($d);
+            $set = array_intersect_key($d, array_flip(['entry_date', 'amount', 'description', 'counterparty', 'category_id', 'project_id', 'note', 'incomplete'])) + ['updated_by' => $userId];
             Db::update('petty_cash_entries', $id, $set);
             $before = array_intersect_key($old, $set);
             if (($d['lines'] ?? null) !== null) {
@@ -380,6 +409,7 @@ final class PettyCashService
         return [
             'from' => $from, 'to' => $to, 'lock' => $lock, 'kind' => isset(self::KINDS[$kind]) ? $kind : '',
             'q' => mb_substr($req->str('q'), 0, 100), 'void' => $isAdmin && $req->str('void') === '1',
+            'status' => in_array($req->str('status'), ['komplit', 'belum'], true) ? $req->str('status') : '',
         ];
     }
 
@@ -389,7 +419,7 @@ final class PettyCashService
      * Baris yang dibatalkan hanya tampil bila $includeVoid (tidak memengaruhi saldo).
      * @return array{opening:string,rows:array,in:string,out:string,closing:string}
      */
-    public static function book(string $from, string $to, string $kind = '', string $q = '', bool $includeVoid = false): array
+    public static function book(string $from, string $to, string $kind = '', string $q = '', bool $includeVoid = false, string $status = ''): array
     {
         $opening = self::balance(date('Y-m-d', strtotime($from . ' -1 day')));
         $entries = Db::all(
@@ -408,7 +438,8 @@ final class PettyCashService
             $void = $r['voided_at'] !== null;
             $isIn = self::isIn($r['kind']);
             $lines = ($items[(int) $r['id']] ?? null) ?: self::lines($r);
-            $show = !(($void && !$includeVoid) || ($kind !== '' && $r['kind'] !== $kind));
+            $show = !(($void && !$includeVoid) || ($kind !== '' && $r['kind'] !== $kind)
+                || ($status === 'belum' && empty($r['incomplete'])) || ($status === 'komplit' && !empty($r['incomplete'])));   // filter Status data hanya menyaring tampilan, saldo tetap utuh
             if ($show && $q !== '') {
                 $hay = [$r['voucher_code'], $r['counterparty'], $r['note'], $r['source_name']];
                 foreach ($lines as $l) {

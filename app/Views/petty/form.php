@@ -97,7 +97,13 @@ $renderLine = static function (array $r) use ($catHtml, $projHtml): string {
       </div>
       <div class="field" data-kind-only="expense other_in">
         <label for="counterparty">Penerima / pengambil / penyetor</label>
-        <input class="input" id="counterparty" name="counterparty" maxlength="255" value="<?= e($v('counterparty')) ?>" placeholder="nama orang / toko"><?= $fe('counterparty') ?>
+        <?php $curParty = trim((string) $v('counterparty')); $partyNames = array_column($parties, 'name'); ?>
+        <div class="field-pick"><select class="input" id="counterparty" name="counterparty" data-combo data-combo-create="/api/parties" data-combo-placeholder="Ketik untuk mencari pihak…">
+          <option value="">— pilih pihak —</option>
+          <?php if ($curParty !== '' && !in_array(mb_strtolower($curParty), array_map('mb_strtolower', $partyNames), true)): ?><option value="<?= e($curParty) ?>" selected><?= e($curParty) ?> (belum di master)</option><?php endif; ?>
+          <?php foreach ($partyNames as $pn): ?><option value="<?= e($pn) ?>" <?= mb_strtolower($pn) === mb_strtolower($curParty) ? 'selected' : '' ?>><?= e($pn) ?></option><?php endforeach; ?>
+        </select></div><?= $fe('counterparty') ?>
+        <span class="help">Tidak ada di daftar? Ketik namanya lalu pilih “Tambah” — otomatis masuk <a href="<?= e(url('/master?tab=parties')) ?>">Master Data → Customer</a> dan bisa dipakai di Transaksi.</span>
       </div>
       <div class="field" data-kind-only="topup">
         <label for="source_account_id">Rekening bank sumber <span class="req">*</span></label>
@@ -111,6 +117,11 @@ $renderLine = static function (array $r) use ($catHtml, $projHtml): string {
         <label for="note">Catatan</label>
         <input class="input" id="note" name="note" maxlength="500" value="<?= e($v('note')) ?>">
       </div>
+    </div>
+    <div class="mt-2">
+      <input type="hidden" name="incomplete" value="0">
+      <label class="check"><input type="checkbox" name="incomplete" value="1" <?= !empty($v('incomplete')) && (string) $v('incomplete') !== '0' ? 'checked' : '' ?>><b>Data belum komplit</b></label>
+      <span class="help">Centang bila data catatan ini belum lengkap; bisa disaring lewat filter Status data di daftar Kas Kecil.</span>
     </div>
     <?php if ($locked): ?><p class="help mt-1">Tanggal, jumlah, dan rekening sumber isi ulang terkunci karena sudah menjadi transaksi bank. Bila salah, batalkan catatan ini lalu buat yang baru.</p><?php endif; ?>
     <div class="mt-3" style="display:flex;gap:10px;flex-wrap:wrap">

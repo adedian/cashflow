@@ -1,5 +1,5 @@
 <?php
-/** @var array $book @var string $from @var string $to @var string $kind @var string $q @var bool $includeVoid @var bool $lock @var string $balance @var string $open @var ?string $openDate @var bool $isAdmin @var bool $canCreate */
+/** @var array $book @var string $from @var string $to @var string $kind @var string $q @var string $status @var bool $includeVoid @var bool $lock @var string $balance @var string $open @var ?string $openDate @var bool $isAdmin @var bool $canCreate */
 $kinds = \App\Services\PettyCashService::KINDS;
 $pill = ['expense' => 'pill-red', 'topup' => 'pill-blue', 'other_in' => 'pill-green'];
 ?>
@@ -17,6 +17,12 @@ $pill = ['expense' => 'pill-red', 'topup' => 'pill-blue', 'other_in' => 'pill-gr
       <select class="input" id="kind" name="kind" data-no-combo>
         <option value="">Semua</option>
         <?php foreach ($kinds as $k => $l): ?><option value="<?= e($k) ?>" <?= $kind === $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?>
+      </select></div>
+    <div class="field"><label for="status">Status data</label>
+      <select class="input" id="status" name="status" data-no-combo>
+        <option value="">Semua</option>
+        <option value="komplit" <?= $status === 'komplit' ? 'selected' : '' ?>>Data komplit</option>
+        <option value="belum" <?= $status === 'belum' ? 'selected' : '' ?>>Data belum komplit</option>
       </select></div>
     <div class="field"><label for="from">Dari</label><input class="input" type="date" id="from" name="from" value="<?= e($from) ?>"<?= $lock ? ' readonly title="Dikunci oleh Tutup bulan"' : '' ?>></div>
     <div class="field"><label for="to">Sampai</label><input class="input" type="date" id="to" name="to" value="<?= e($to) ?>"<?= $lock ? ' readonly title="Dikunci oleh Tutup bulan"' : '' ?>></div>
@@ -38,7 +44,7 @@ $pill = ['expense' => 'pill-red', 'topup' => 'pill-blue', 'other_in' => 'pill-gr
       <tr class="<?= $void ? 'voided' : '' ?>">
         <td class="nowrap"><?= e(fmt_date($r['entry_date'])) ?></td>
         <td class="nowrap"><a href="<?= e(url('/petty-cash/' . (int) $r['id'])) ?>"><?= e($r['voucher_code'] ?: '#' . (int) $r['id']) ?></a></td>
-        <td><span class="pill <?= e($pill[$r['kind']] ?? 'pill-gray') ?>"><?= e($kinds[$r['kind']] ?? $r['kind']) ?></span><?= $void ? ' <span class="pill pill-gray">Dibatalkan</span>' : '' ?></td>
+        <td><span class="pill <?= e($pill[$r['kind']] ?? 'pill-gray') ?>"><?= e($kinds[$r['kind']] ?? $r['kind']) ?></span><?= $void ? ' <span class="pill pill-gray">Dibatalkan</span>' : '' ?><?php if (!empty($r['incomplete'])): ?> <span class="pill pill-red" title="Data catatan ini belum lengkap">Belum komplit</span><?php endif; ?></td>
         <td><?= e($r['description']) ?><?php if ($r['note'] && (int) $r['line_no'] === 1): ?><div class="sub"><?= e($r['note']) ?></div><?php endif; ?></td>
         <td><?= e($r['kind'] === 'topup' ? ($r['source_name'] ?? '') : ($r['counterparty'] ?? '')) ?></td>
         <td><?= e($r['category_name'] ?? '') ?><?php if (!empty($r['project_name'])): ?><div class="sub"><?= e($r['project_name']) ?></div><?php endif; ?></td>

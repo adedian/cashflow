@@ -341,7 +341,7 @@ final class ExportBuilder
     private static function pettyCash(Document $doc, Request $req): void
     {
         $f = \App\Services\PettyCashService::filters($req, false);
-        $book = \App\Services\PettyCashService::book($f['from'], $f['to'], $f['kind'], $f['q'], false);
+        $book = \App\Services\PettyCashService::book($f['from'], $f['to'], $f['kind'], $f['q'], false, $f['status']);
         if (!$book['rows']) {
             return;
         }
@@ -352,6 +352,7 @@ final class ExportBuilder
         $extra = [];
         if ($f['kind'] !== '') { $extra[] = 'jenis "' . \App\Services\PettyCashService::KINDS[$f['kind']] . '"'; }
         if ($f['q'] !== '') { $extra[] = 'pencarian "' . $f['q'] . '"'; }
+        if ($f['status'] !== '') { $extra[] = $f['status'] === 'belum' ? 'hanya data belum komplit' : 'hanya data komplit'; }
         $s->set(2, 2, 'Kas Kecil · Periode: ' . self::period(['from' => $f['from'], 'to' => $f['to']]) . ($extra ? ' · ' . implode(', ', $extra) : ''), ['size' => 10, 'italic' => true])->merge(2, 2, 2, 11)->height(2, 15);
 
         foreach (['TGL', 'KODE', 'Penerima / Pengambil & Rekening Sumber', 'Project', 'Kategori Biaya', 'Keterangan', 'Catatan', 'DEBIT', 'KREDIT', 'SALDO AKHIR'] as $i => $h) {

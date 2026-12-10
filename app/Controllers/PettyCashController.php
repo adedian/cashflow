@@ -12,6 +12,7 @@ use App\Models\Lookup;
 use App\Models\Setting;
 use App\Services\Audit;
 use App\Services\Filters;
+use App\Services\PartyService;
 use App\Services\PettyCashService;
 use App\Services\VoucherCode;
 use RuntimeException;
@@ -28,14 +29,14 @@ final class PettyCashController extends Controller
     public function index(): Response
     {
         $f = PettyCashService::filters($this->req, $this->isAdmin());
-        ['from' => $from, 'to' => $to, 'lock' => $lock, 'kind' => $kind, 'q' => $q, 'void' => $includeVoid] = $f;
-        $book = PettyCashService::book($from, $to, $kind, $q, $includeVoid);
+        ['from' => $from, 'to' => $to, 'lock' => $lock, 'kind' => $kind, 'q' => $q, 'void' => $includeVoid, 'status' => $status] = $f;
+        $book = PettyCashService::book($from, $to, $kind, $q, $includeVoid, $status);
         [$open, $openDate] = PettyCashService::opening();
-        $actions = export_button('kaskecil', array_filter(['from' => $from, 'to' => $to, 'kind' => $kind, 'q' => $q], static fn($v) => $v !== ''), 'btn btn-light')
+        $actions = export_button('kaskecil', array_filter(['from' => $from, 'to' => $to, 'kind' => $kind, 'q' => $q, 'status' => $status], static fn($v) => $v !== ''), 'btn btn-light')
             . ($this->can('petty_cash.create') ? '<a class="btn btn-orange" href="' . e(url('/petty-cash/new')) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah catatan</a>' : '');
         Page::set(['title' => 'Kas Kecil', 'subtitle' => 'Buku kas kecil: pengeluaran, isi ulang dari bank, dan saldo kas', 'actions' => $actions, 'scripts' => ['petty.js']]);
         return $this->view('petty/index', [
-            'book' => $book, 'from' => $from, 'to' => $to, 'kind' => $kind, 'q' => $q, 'includeVoid' => $includeVoid, 'lock' => $lock,
+            'book' => $book, 'from' => $from, 'to' => $to, 'kind' => $kind, 'q' => $q, 'status' => $status, 'includeVoid' => $includeVoid, 'lock' => $lock,
             'balance' => PettyCashService::balance(), 'open' => $open, 'openDate' => $openDate, 'isAdmin' => $this->isAdmin(),
             'canCreate' => $this->can('petty_cash.create'),
         ]);
@@ -89,7 +90,7 @@ final class PettyCashController extends Controller
     private function form(array $t, array $errors, ?int $id, int $status = 200): Response
     {
         Page::set(['title' => $id ? 'Ubah catatan kas kecil' : 'Tambah catatan kas kecil', 'subtitle' => 'Kode bukti dibuat otomatis (KK = keluar, KM = masuk)', 'scripts' => ['petty.js']]);
-        $r = $this->view('petty/form', ['t' => $t, 'lineRows' => $this->lineRows($t), 'errors' => $errors, 'id' => $id, 'accounts' => Lookup::accounts(), 'categories' => Lookup::categories(), 'projects' => Lookup::projects(), 'balance' => PettyCashService::balance()]);
+        $r = $this->view('petty/form', ['t' => $t, 'lineRows' => $this->lineRows($t), 'errors' => $errors, 'id' => $id, 'accounts' => Lookup::accounts(), 'parties' => PartyService::options((string) ($t['counterparty'] ?? '')), 'categories' => Lookup::categories(), 'projects' => Lookup::projects(), 'balance' => PettyCashService::balance()]);
         return $status === 200 ? $r : new Response($r->body, $status, $r->headers);
     }
 

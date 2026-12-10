@@ -530,6 +530,7 @@ CREATE TABLE IF NOT EXISTS petty_cash_entries (
   source_account_id INT UNSIGNED NULL COMMENT 'topup: rekening bank sumber',
   transaction_id    BIGINT UNSIGNED NULL COMMENT 'topup: transaksi bank yang dibuat otomatis',
   note              VARCHAR(500) NULL,
+  incomplete        TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1 = data belum komplit (centang pada formulir)',
   created_by        INT UNSIGNED NULL,
   updated_by        INT UNSIGNED NULL,
   created_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -538,6 +539,7 @@ CREATE TABLE IF NOT EXISTS petty_cash_entries (
   voided_by         INT UNSIGNED NULL,
   void_reason       VARCHAR(255) NULL,
   PRIMARY KEY (id),
+  KEY ix_pce_incomplete (incomplete),
   KEY ix_pce_date (entry_date, id),
   KEY ix_pce_tx (transaction_id),
   KEY ix_pce_code (voucher_code)
