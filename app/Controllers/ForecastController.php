@@ -73,6 +73,15 @@ final class ForecastController extends Controller
         if ($from !== '' && $to !== '' && $from > $to) {
             [$from, $to] = [$to, $from];
         }
+        // "Tutup bulan" Proyeksi: pengaturan GLOBAL (app_settings.tutup_proyeksi) yang hanya diubah Super Admin. Bila aktif, semua akun KECUALI
+        // Super Admin dipaksa melihat rentang tanggal yang dipilih Super Admin; Super Admin tidak dibatasi (kotak centangnya tetap tampil).
+        $key = Filters::TUTUP_PROYEKSI_KEY;
+        $tutup = Filters::tutupAktif($key);
+        $lock = Filters::tutupBerlaku($key);
+        [$tFrom, $tTo] = $tutup ? Filters::tutupPeriode($key) : ['', ''];
+        if ($lock) {
+            [$from, $to] = [$tFrom, $tTo];
+        }
         $st = $req->str('status');
         $cat = $req->str('kategori');
         $dir = $req->str('jenis');
@@ -83,7 +92,43 @@ final class ForecastController extends Controller
             'kategori' => isset(self::FILTER_CAT[$cat]) ? $cat : '',
             'status' => isset(self::FILTER_STATUS[$st]) ? $st : '',
             'jenis' => in_array($dir, ['in', 'out'], true) ? $dir : '',
+            'tutup' => $tutup, 'tutupLock' => $lock, 'tutup_from' => $tFrom, 'tutup_to' => $tTo,
         ];
+    }
+
+    /** Bagian filter yang masuk ke query string (tanpa status Tutup bulan, yang disimpan di server). */
+    public static function queryOf(array $f): array
+    {
+        return array_filter(array_intersect_key($f, array_flip(['q', 'from', 'to', 'kategori', 'status', 'jenis'])), static fn($v) => $v !== '');
+    }
+
+    /**
+     * Aktif/nonaktifkan "Tutup bulan" Proyeksi untuk SEMUA akun kecuali Super Admin (hanya Super Admin; JSON), seperti Cashflow MRB:
+     * Super Admin menentukan dulu Periode dari s.d. Sampai di filter, lalu mencentang -> rentang itu disimpan ('YYYY-MM-DD..YYYY-MM-DD') dan
+     * dikunci untuk Viewer & Accounting di daftar & cetak Proyeksi, sampai centang dihilangkan.
+     */
+    public function tutupBulan(): Response
+    {
+        $key = Filters::TUTUP_PROYEKSI_KEY;
+        if ($this->req->str('on') === '1') {
+            $range = Filters::tutupSusun($this->req->str('from'), $this->req->str('to'));
+            if ($range === null) {
+                return $this->fail('Isi dulu tanggal Periode dari dan Sampai di filter, lalu centang Tutup bulan.');
+            }
+            if ($range !== (string) \App\Models\Setting::get($key, '0')) {
+                \App\Models\Setting::set($key, $range);
+                [$a, $b] = explode('..', $range);
+                Audit::log('tutup_bulan_on', 'setting', $key, 'Tutup bulan Proyeksi diaktifkan: ' . $a . ' s.d. ' . $b . ' (berlaku untuk semua akun kecuali Super Admin)');
+                Version::bump('forecast');   // layar Viewer/Accounting yang sedang terbuka ikut menyegarkan daftar
+            }
+            return $this->json(['ok' => true, 'on' => true, 'range' => $range]);
+        }
+        if (Filters::tutupAktif($key)) {
+            \App\Models\Setting::set($key, '0');
+            Audit::log('tutup_bulan_off', 'setting', $key, 'Tutup bulan Proyeksi dinonaktifkan');
+            Version::bump('forecast');
+        }
+        return $this->json(['ok' => true, 'on' => false]);
     }
 
     /** @param array<int,array> $links hasil LinkService::info @param array<int,string> $debtCat id proyeksi => kategori hutang */
@@ -114,17 +159,7 @@ final class ForecastController extends Controller
         if ($f['jenis'] !== '' && $it['direction'] !== $f['jenis']) { return false; }
         if ($f['kategori'] !== '' && $cat !== $f['kategori']) { return false; }
         if ($f['status'] !== '' && $state !== $f['status']) { return false; }
-        if ($f['from'] !== '' || $f['to'] !== '') {
-            if ($it['expected_date']) {
-                // tanggal proyeksi = perkiraan tanggal
-                if (($f['from'] !== '' && $it['expected_date'] < $f['from']) || ($f['to'] !== '' && $it['expected_date'] > $f['to'])) { return false; }
-            } else {
-                // tanpa perkiraan tanggal: ikut bila bulan proyeksinya beririsan dengan rentang
-                $ms = $it['period_month'] . '-01';
-                $me = date('Y-m-t', strtotime($ms));
-                if (($f['to'] !== '' && $ms > $f['to']) || ($f['from'] !== '' && $me < $f['from'])) { return false; }
-            }
-        }
+        if (!ForecastService::inPeriod($it, $f['from'], $f['to'])) { return false; }   // perkiraan tanggal; tanpa tanggal: bulan proyeksi beririsan
         if ($f['q'] !== '') {
             $hay = mb_strtolower($it['description'] . ' ' . ($it['account_hint'] ?? '') . ' ' . ($it['dest_hint'] ?? '') . ' ' . ($lk['label'] ?? '') . ' ' . $it['amount']);
             foreach (preg_split('/\s+/', mb_strtolower($f['q'])) as $w) {

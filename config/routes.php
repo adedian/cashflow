@@ -102,6 +102,7 @@ return [
 
     // --- proyeksi ---
     ['GET',  '/forecast',                'ForecastController@index',  'any'],
+    ['POST', '/forecast/tutup-bulan',    'ForecastController@tutupBulan', 'admin'],
     ['GET',  '/forecast/new',            'ForecastController@create', 'admin'],
     ['GET',  '/forecast/{id}',           'ForecastController@show',   'any'],
     ['POST', '/forecast',                'ForecastController@store',  'admin'],

@@ -971,11 +971,18 @@ final class ExportBuilder
             // item selesai (lunas/diterima/diakhiri, nilai 0) tidak tampil di daftar/cetak, begitu pula bulannya; "Tampilkan riwayat" mencetaknya
             $items = array_values(array_filter($items, static fn($i) => !\App\Services\ForecastService::isDone($i)));
         }
+        // "Tutup bulan" Proyeksi: akun selain Super Admin hanya mencetak item dalam rentang yang dikunci. Saldo proyeksi tetap berantai dari SEMUA item
+        // (sama dengan layar), hanya baris di luar rentang yang tidak dicetak.
+        $lockFrom = $lockTo = null;
+        if (Filters::tutupBerlaku(Filters::TUTUP_PROYEKSI_KEY)) {
+            [$lockFrom, $lockTo] = Filters::tutupPeriode(Filters::TUTUP_PROYEKSI_KEY);
+        }
+        $inLock = static fn($i) => $lockFrom === null || \App\Services\ForecastService::inPeriod($i, $lockFrom, $lockTo);
         $s = $doc->add(new Sheet('Proyeksi Cashflow'));
         $s->paper = 'legal';
         $s->widths([16, 78, 30, 24, 24, 28]);
         $dates = [];
-        foreach ($items as $it) {
+        foreach (array_filter($items, $inLock) as $it) {
             $dates[] = $it['expected_date'] ?: $it['period_month'] . '-01';
         }
         sort($dates);
@@ -1002,6 +1009,18 @@ final class ExportBuilder
         $bal = $bank;
         $base = ['border' => 'lrtb'];
         foreach ($months as $ym => $list) {
+            $cin = '0.00';
+            $cout = '0.00';
+            foreach ($list as $it) {   // saldo berantai: seluruh item aktif bulan ini, juga yang tidak dicetak
+                if ($it['is_active']) {
+                    if ($it['direction'] === 'in') { $cin = bcadd($cin, (string) $it['eff'], 2); } else { $cout = bcadd($cout, (string) $it['eff'], 2); }
+                }
+            }
+            $list = array_values(array_filter($list, $inLock));
+            if (!$list) {
+                $bal = bcadd(bcsub($bal, $cout, 2), $cin, 2);
+                continue;
+            }
             $r++;
             $ty = ['size' => 16, 'bold' => true, 'fill' => self::YELLOW, 'border' => 'lrtb'];
             $s->set($r, 2, strtoupper(self::monthLabel($ym)), $ty)->paint($r, 1, 6, $ty)->height($r, 21)->keep($r);
@@ -1027,7 +1046,7 @@ final class ExportBuilder
                 }
                 $r++;
             }
-            $bal = bcadd(bcsub($bal, $out, 2), $in, 2);
+            $bal = bcadd(bcsub($bal, $cout, 2), $cin, 2);
             $tot = ['bold' => true, 'fill' => self::CYAN, 'border' => 'lrtb', 'fmt' => 'acc2', 'size' => 12];
             $s->set($r, 1, 'TOTAL ' . strtoupper(self::monthLabel($ym)), $tot + ['fmt' => 'text', 'h' => 'right'])->paint($r, 2, 3, $tot + ['fmt' => 'text'])->merge($r, 1, $r, 3);
             $s->num($r, 4, $in, $tot, 'SUM(D' . $first . ':D' . ($r - 1) . ')');

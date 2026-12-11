@@ -17,8 +17,11 @@ $stTone = ['lunas' => 'pill-green', 'sebagian' => 'pill-yellow', 'belum' => 'pil
 </div>
 <?php
 $f = $f ?? []; $filtered = !empty($filtered); $sumIn = $sumIn ?? '0.00'; $sumOut = $sumOut ?? '0.00';
-$histQs = qs_merge(array_filter($f, static fn($v) => $v !== ''), ['riwayat' => $history ? null : '1']);
+$histQs = qs_merge(\App\Controllers\ForecastController::queryOf($f), ['riwayat' => $history ? null : '1']);
 ?>
+<?php if (!empty($f['tutupLock'])): ?>
+  <div class="fc-result" role="status"><span><svg class="i i-sm" aria-hidden="true"><use href="#i-lock"/></svg> <b>Tutup bulan aktif</b> — Proyeksi dikunci ke <?= e(fmt_date($f['tutup_from'])) ?> – <?= e(fmt_date($f['tutup_to'])) ?>.</span></div>
+<?php endif; ?>
 <?php if ($filtered): ?>
   <div class="fc-result" role="status" aria-live="polite">
     <span><b><?= (int) $shown ?></b> item cocok dengan filter</span>

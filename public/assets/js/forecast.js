@@ -44,6 +44,30 @@
       if (form.elements[n]) { form.elements[n].addEventListener('change', apply); }
     });
     if (form.elements.q) { form.elements.q.addEventListener('input', H.debounce(apply, 300)); }
+
+    /* "Tutup bulan" (hanya Super Admin), seperti Cashflow MRB: isi dulu Periode dari & Sampai, lalu centang -> rentang itu disimpan di server
+       dan dikunci untuk semua akun lain (Viewer, Accounting) di daftar & cetak Proyeksi. Super Admin sendiri tidak dibatasi. */
+    var tb = document.getElementById('tutupBulan');
+    if (tb) {
+      tb.addEventListener('change', function () {
+        var fd = new FormData(); fd.append('on', tb.checked ? '1' : '0');
+        if (tb.checked) {
+          var a = form.elements.from ? form.elements.from.value : '', b = form.elements.to ? form.elements.to.value : '';
+          if (!a || !b) {
+            tb.checked = false;
+            H.toast('Isi dulu tanggal Periode dari dan Sampai di filter, lalu centang Tutup bulan.', 'error', 4500);
+            return;
+          }
+          fd.append('from', a); fd.append('to', b);
+        }
+        tb.disabled = true;
+        H.api('/forecast/tutup-bulan', { method: 'POST', form: fd }).then(function (j) {
+          tb.disabled = false;
+          if (!j || !j.ok) { tb.checked = !tb.checked; H.toast((j && j.error) || 'Gagal mengubah Tutup bulan.', 'error'); return; }
+          H.toast(tb.checked ? 'Tutup bulan Proyeksi aktif untuk akun selain Super Admin.' : 'Tutup bulan Proyeksi dinonaktifkan.', 'success', 3500);
+        });
+      });
+    }
   }
 
   if (res && H.live) {

@@ -74,6 +74,23 @@ final class ForecastService
             || (int) $it['is_active'] === 1 && ($it['paid_at'] !== null || ($it['status'] ?? null) === 'terealisasi');
     }
 
+    /**
+     * Apakah item masuk rentang tanggal (tanggal kosong = tanpa batas di sisi itu). Memakai perkiraan tanggal; item tanpa
+     * perkiraan tanggal ikut bila bulan proyeksinya beririsan dengan rentang. Dipakai filter Periode, Tutup bulan, dan cetak.
+     */
+    public static function inPeriod(array $it, string $from, string $to): bool
+    {
+        if ($from === '' && $to === '') {
+            return true;
+        }
+        if (!empty($it['expected_date'])) {
+            return !(($from !== '' && $it['expected_date'] < $from) || ($to !== '' && $it['expected_date'] > $to));
+        }
+        $ms = $it['period_month'] . '-01';
+        $me = date('Y-m-t', strtotime($ms));
+        return !(($to !== '' && $ms > $to) || ($from !== '' && $me < $from));
+    }
+
     private static function actor(): ?int
     {
         $u = Auth::user();

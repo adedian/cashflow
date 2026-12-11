@@ -9,17 +9,19 @@ use App\Core\Request;
 final class Filters
 {
     public const TUTUP_KEY = 'tutup_bulan';
+    /** Saklar Tutup bulan khusus menu Proyeksi (terpisah dari Transaksi/Kas Kecil/Jurnal, seperti cookie terpisah per menu di Cashflow MRB). */
+    public const TUTUP_PROYEKSI_KEY = 'tutup_proyeksi';
 
     /** Nilai mentah "Tutup bulan" di app_settings: '0'/'' = mati; 'YYYY-MM-DD..YYYY-MM-DD' = rentang pilihan Super Admin; '1' = nilai lama (bulan berjalan s.d. hari ini). */
-    private static function tutupNilai(): string
+    private static function tutupNilai(string $key = self::TUTUP_KEY): string
     {
-        return (string) \App\Models\Setting::get(self::TUTUP_KEY, '0');
+        return (string) \App\Models\Setting::get($key, '0');
     }
 
     /** Status "Tutup bulan" (disimpan di app_settings, bukan cookie per-browser): saklar GLOBAL yang hanya diubah Super Admin. */
-    public static function tutupAktif(): bool
+    public static function tutupAktif(string $key = self::TUTUP_KEY): bool
     {
-        $v = self::tutupNilai();
+        $v = self::tutupNilai($key);
         return $v !== '' && $v !== '0';
     }
 
@@ -35,15 +37,15 @@ final class Filters
     }
 
     /** Apakah penutupan berlaku untuk pengguna saat ini: semua akun KECUALI Super Admin (Viewer, Accounting, dst. ikut tertutup). */
-    public static function tutupBerlaku(): bool
+    public static function tutupBerlaku(string $key = self::TUTUP_KEY): bool
     {
-        return self::tutupAktif() && !is_admin();
+        return self::tutupAktif($key) && !is_admin();
     }
 
     /** Periode yang dipaksakan Tutup bulan: rentang yang dipilih Super Admin; bila nilai lama ('1'), tanggal 1 bulan berjalan s.d. hari ini. @return array{0:string,1:string} */
-    public static function tutupPeriode(): array
+    public static function tutupPeriode(string $key = self::TUTUP_KEY): array
     {
-        if (preg_match('/^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/', self::tutupNilai(), $m)) {
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/', self::tutupNilai($key), $m)) {
             $a = self::date($m[1]);
             $b = self::date($m[2]);
             if ($a !== null && $b !== null) {
