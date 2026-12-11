@@ -1025,6 +1025,8 @@ body.auth-body .watermark { position: fixed; left: 0; right: 0; bottom: 0; paddi
   .tbl.tx .c-code { min-width: 84px; }
 .tbl.tx a.code-print { color: var(--blue); font-weight: 600; text-decoration: none; }
 .tbl.tx a.code-print:hover { text-decoration: underline; }
+.tbl.tx .c-code .vc-in, .tbl.tx a.code-print.vc-in { color: var(--green); font-weight: 600; }
+.tbl.tx .c-code .vc-out, .tbl.tx a.code-print.vc-out { color: var(--red); font-weight: 600; }
   .tbl.tx .c-party { min-width: 120px; }
   .tbl.tx .desc { min-width: 140px; }
   .tbl.tx .cat { min-width: 90px; }
