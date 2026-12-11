@@ -47,9 +47,97 @@ final class ForecastController extends Controller
         return $this->req->str('riwayat') === '1';
     }
 
+    /** Status filter = status yang sudah dipakai di menu Proyeksi (tidak ada status baru). */
+    public const FILTER_STATUS = [
+        'belum' => 'Aktif / Belum Direalisasikan',
+        'sebagian' => 'Realisasi Sebagian',
+        'terealisasi' => 'Sudah Direalisasikan',
+        'diakhiri' => 'Selesai — Sisa Diakhiri',
+        'nonaktif' => 'Nonaktif / Dibatalkan',
+    ];
+
+    /** Kategori = asal item (diturunkan dari tautan Hutang/Piutang; tabel proyeksi tidak punya kolom kategori). */
+    public const FILTER_CAT = [
+        'piutang' => 'Piutang Penjualan',
+        'hutang_usaha' => 'Hutang Usaha',
+        'hutang_direksi' => 'Hutang Direksi',
+        'hutang_lain' => 'Hutang Lain-lain',
+        'mandiri' => 'Estimasi Mandiri (tidak tertaut)',
+    ];
+
+    /** Saring dari query string (semua nilai divalidasi). Tanggal kosong = semua tanggal (proyeksi memang melihat ke depan). */
+    public static function filtersFrom(\App\Core\Request $req): array
+    {
+        $from = Filters::date($req->str('from')) ?? '';
+        $to = Filters::date($req->str('to')) ?? '';
+        if ($from !== '' && $to !== '' && $from > $to) {
+            [$from, $to] = [$to, $from];
+        }
+        $st = $req->str('status');
+        $cat = $req->str('kategori');
+        $dir = $req->str('jenis');
+        return [
+            'q' => mb_substr(trim($req->str('q')), 0, 100),
+            'from' => $from,
+            'to' => $to,
+            'kategori' => isset(self::FILTER_CAT[$cat]) ? $cat : '',
+            'status' => isset(self::FILTER_STATUS[$st]) ? $st : '',
+            'jenis' => in_array($dir, ['in', 'out'], true) ? $dir : '',
+        ];
+    }
+
+    /** @param array<int,array> $links hasil LinkService::info @param array<int,string> $debtCat id proyeksi => kategori hutang */
+    private static function catKey(array $it, array $links, array $debtCat): string
+    {
+        $lk = $links[(int) $it['id']] ?? null;
+        if (!$lk) {
+            return 'mandiri';
+        }
+        return $lk['type'] === 'invoice' ? 'piutang' : 'hutang_' . ($debtCat[(int) $it['id']] ?? 'usaha');
+    }
+
+    /** Status tampilan item (sama dengan yang ditampilkan di kolom Status). */
+    private static function stateKey(array $it, ?array $lk): string
+    {
+        if (!(int) $it['is_active']) {
+            return 'nonaktif';
+        }
+        if ($lk) {
+            return ['lunas' => 'terealisasi', 'sebagian' => 'sebagian', 'batal' => 'nonaktif'][$lk['status']] ?? 'belum';
+        }
+        return (string) ($it['status'] ?? 'belum');
+    }
+
+    /** Item yang sesuai dengan seluruh filter (kombinasi AND). */
+    private static function matches(array $it, array $f, string $state, string $cat, ?array $lk = null): bool
+    {
+        if ($f['jenis'] !== '' && $it['direction'] !== $f['jenis']) { return false; }
+        if ($f['kategori'] !== '' && $cat !== $f['kategori']) { return false; }
+        if ($f['status'] !== '' && $state !== $f['status']) { return false; }
+        if ($f['from'] !== '' || $f['to'] !== '') {
+            if ($it['expected_date']) {
+                // tanggal proyeksi = perkiraan tanggal
+                if (($f['from'] !== '' && $it['expected_date'] < $f['from']) || ($f['to'] !== '' && $it['expected_date'] > $f['to'])) { return false; }
+            } else {
+                // tanpa perkiraan tanggal: ikut bila bulan proyeksinya beririsan dengan rentang
+                $ms = $it['period_month'] . '-01';
+                $me = date('Y-m-t', strtotime($ms));
+                if (($f['to'] !== '' && $ms > $f['to']) || ($f['from'] !== '' && $me < $f['from'])) { return false; }
+            }
+        }
+        if ($f['q'] !== '') {
+            $hay = mb_strtolower($it['description'] . ' ' . ($it['account_hint'] ?? '') . ' ' . ($it['dest_hint'] ?? '') . ' ' . ($lk['label'] ?? '') . ' ' . $it['amount']);
+            foreach (preg_split('/\s+/', mb_strtolower($f['q'])) as $w) {
+                if ($w !== '' && mb_strpos($hay, $w) === false) { return false; }
+            }
+        }
+        return true;
+    }
+
     private function build(): array
     {
-        $history = $this->history();
+        $f = self::filtersFrom($this->req);
+        $history = $this->history() || in_array($f['status'], ['diakhiri', 'terealisasi'], true);   // filter status "selesai" otomatis menampilkan riwayat
         $bank = '0.00';
         $asOf = LedgerService::lastTxDate();
         foreach (LedgerService::accounts(null, true) as $a) {
@@ -80,24 +168,48 @@ final class ForecastController extends Controller
         }
         // item yang sudah selesai (lunas/diterima/diakhiri) dan bernilai 0 otomatis hilang dari daftar, begitu pula bulan yang seluruh itemnya selesai
         // (tidak mengubah saldo proyeksi karena nilainya memang 0); riwayat tetap dapat ditampilkan
+        $links = LinkService::info(array_map(static fn($i) => (int) $i['id'], $items));
+        $debtCat = [];
+        if ($links) {
+            foreach (Db::all('SELECT forecast_item_id AS fid, category FROM debts WHERE forecast_item_id IS NOT NULL') as $d) {
+                $debtCat[(int) $d['fid']] = (string) $d['category'];
+            }
+        }
         $closedCount = 0;
         $months = [];
+        $catSeen = [];
+        $shown = 0;
+        $tin = '0.00';   // ringkasan hasil filter: sama aturannya dengan saldo proyeksi (item aktif, sisa efektif)
+        $tout = '0.00';
         foreach ($items as $it) {
-            if (ForecastService::isDone($it)) {
+            $lk = $links[(int) $it['id']] ?? null;
+            $cat = self::catKey($it, $links, $debtCat);
+            $catSeen[$cat] = true;
+            $done = ForecastService::isDone($it);
+            if ($done) {
                 $closedCount++;
                 if (!$history) {
                     continue;
                 }
             }
+            if (!self::matches($it, $f, self::stateKey($it, $lk), $cat, $lk)) {
+                continue;
+            }
             $months[$it['period_month']][] = $it;
+            $shown++;
+            if ($it['is_active']) {
+                if ($it['direction'] === 'in') { $tin = bcadd($tin, (string) $it['eff'], 2); } else { $tout = bcadd($tout, (string) $it['eff'], 2); }
+            }
         }
         ksort($months);
-        $links = LinkService::info(array_map(static fn($i) => (int) $i['id'], $items));
+        $catOpts = array_intersect_key(self::FILTER_CAT, $catSeen);   // pilihan kategori dinamis: hanya yang ada di data
+        $filtered = $f['q'] !== '' || $f['from'] !== '' || $f['to'] !== '' || $f['kategori'] !== '' || $f['status'] !== '' || $f['jenis'] !== '';
         // Piutang Belum Terbit Invoice: dibaca langsung dari invoices (status belum_terbit), bukan item proyeksi; tidak masuk saldo/jatuh tempo
         $unissued = \App\Services\InvoiceIssueService::rows();
         // Belum Terbit dilanjutkan dari saldo akhir bulan terakhir (atau saldo awal bila belum ada bulan); sisa belum terbit ditambahkan sebagai pemasukan
         return ['unissued' => $unissued, 'unissuedSum' => \App\Services\InvoiceIssueService::summary(), 'unissuedOpen' => $bal, 'months' => $months, 'chain' => $chain, 'startBalance' => $bank, 'asOf' => $asOf, 'isAdmin' => $this->isAdmin(), 'links' => $links,
-            'totalItems' => count($items) - ($history ? 0 : $closedCount), 'closedCount' => $closedCount, 'history' => $history];
+            'totalItems' => count($items) - ($history ? 0 : $closedCount), 'closedCount' => $closedCount, 'history' => $history,
+            'f' => $f, 'filtered' => $filtered, 'shown' => $shown, 'sumIn' => $tin, 'sumOut' => $tout, 'catOpts' => $catOpts];
     }
 
     private function find(int $id): array

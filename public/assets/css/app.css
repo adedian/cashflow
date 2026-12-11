@@ -1271,3 +1271,19 @@ table.tbl.tx, .tbl.tx th, .tbl.tx td, .tbl.tx td .sub, .tbl.tx td .pill, .tbl.tx
   .jl-head { display: none; }
   .jl-row { grid-template-columns: 1fr; }
 }
+
+/* ===== Proyeksi: filter & ringkasan hasil ===== */
+.fc-filter-card { padding: 12px 14px; margin-bottom: 12px; }
+.fc-filters { gap: 8px 10px; }
+.fc-filters .field { flex: 1 1 130px; min-width: 0; }
+.fc-filters .field.grow { flex: 2 1 220px; }
+.fc-filters .input { min-width: 0; width: 100%; }
+.fc-filter-btns { flex: 0 0 auto !important; flex-direction: row; gap: 8px; }
+.fc-result { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 0 0 12px; padding: 8px 12px; border-radius: 12px; background: var(--blue-50); font-size: 13px; }
+@media (max-width: 640px) {
+  .fc-filters .field { flex: 1 1 calc(50% - 10px); }
+  .fc-filters .field.grow, .fc-filter-btns { flex: 1 1 100% !important; }
+  .fc-filter-btns .btn { flex: 1; justify-content: center; }
+}
+.fc tfoot tr.s-grand th, .fc tfoot tr.s-grand td { background: var(--blue-100); border-top: 2px solid var(--blue); font-size: 13.5px; }
+@media (max-width: 767px) { table.tbl.stack.fc tfoot tr.s-grand { background: var(--blue-100); } }
