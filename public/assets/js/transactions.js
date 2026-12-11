@@ -75,12 +75,22 @@
     ['account', 'status', 'dir', 'party', 'category', 'project'].forEach(function (n) {
       var el = ff.elements[n]; if (el) el.addEventListener('change', function () { ff.submit(); });
     });
-    /* "Tutup bulan" (hanya Super Admin): disimpan di server (berlaku untuk semua akun, termasuk Viewer) -> periode 1 bulan berjalan s.d. hari ini.
-       Saat dilepas, isian Dari/Sampai dikosongkan agar tidak menyisakan periode bulan itu. */
+    /* "Tutup bulan" (hanya Super Admin), seperti Mutasi Bank di Cashflow MRB: isi dulu Dari & Sampai, lalu centang -> rentang itu disimpan di server
+       dan dikunci untuk semua akun lain (Viewer, Accounting). Saat dilepas, isian Dari/Sampai dikosongkan. */
     var tb = document.getElementById('tutupBulan');
     if (tb) {
       tb.addEventListener('change', function () {
         var form = new FormData(); form.append('on', tb.checked ? '1' : '0');
+        if (tb.checked) {
+          var a = ff.elements.from ? ff.elements.from.value : '', b = ff.elements.to ? ff.elements.to.value : '';
+          if (!a || !b) {
+            var d = ff.querySelector('details'); if (d) d.open = true;
+            tb.checked = false;
+            H.toast('Isi dulu tanggal Dari dan Sampai di Filter lanjutan, lalu centang Tutup bulan.', 'error', 4500);
+            return;
+          }
+          form.append('from', a); form.append('to', b);
+        }
         tb.disabled = true;
         H.api('/transactions/tutup-bulan', { method: 'POST', form: form }).then(function (j) {
           if (!j || !j.ok) { tb.disabled = false; tb.checked = !tb.checked; H.toast((j && j.error) || 'Gagal mengubah Tutup bulan.', 'error'); return; }

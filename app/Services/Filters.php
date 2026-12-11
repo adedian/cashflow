@@ -10,10 +10,28 @@ final class Filters
 {
     public const TUTUP_KEY = 'tutup_bulan';
 
+    /** Nilai mentah "Tutup bulan" di app_settings: '0'/'' = mati; 'YYYY-MM-DD..YYYY-MM-DD' = rentang pilihan Super Admin; '1' = nilai lama (bulan berjalan s.d. hari ini). */
+    private static function tutupNilai(): string
+    {
+        return (string) \App\Models\Setting::get(self::TUTUP_KEY, '0');
+    }
+
     /** Status "Tutup bulan" (disimpan di app_settings, bukan cookie per-browser): saklar GLOBAL yang hanya diubah Super Admin. */
     public static function tutupAktif(): bool
     {
-        return \App\Models\Setting::get(self::TUTUP_KEY, '0') === '1';
+        $v = self::tutupNilai();
+        return $v !== '' && $v !== '0';
+    }
+
+    /** Rentang tanggal untuk disimpan: "YYYY-MM-DD..YYYY-MM-DD" (urut naik), atau null bila salah satu tanggal tidak sah. */
+    public static function tutupSusun(?string $from, ?string $to): ?string
+    {
+        $a = self::date($from);
+        $b = self::date($to);
+        if ($a === null || $b === null) {
+            return null;
+        }
+        return $a <= $b ? $a . '..' . $b : $b . '..' . $a;
     }
 
     /** Apakah penutupan berlaku untuk pengguna saat ini: semua akun KECUALI Super Admin (Viewer, Accounting, dst. ikut tertutup). */
@@ -22,9 +40,16 @@ final class Filters
         return self::tutupAktif() && !is_admin();
     }
 
-    /** Periode yang dipaksakan Tutup bulan: tanggal 1 bulan berjalan s.d. hari ini (zona waktu aplikasi). @return array{0:string,1:string} */
+    /** Periode yang dipaksakan Tutup bulan: rentang yang dipilih Super Admin; bila nilai lama ('1'), tanggal 1 bulan berjalan s.d. hari ini. @return array{0:string,1:string} */
     public static function tutupPeriode(): array
     {
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/', self::tutupNilai(), $m)) {
+            $a = self::date($m[1]);
+            $b = self::date($m[2]);
+            if ($a !== null && $b !== null) {
+                return $a <= $b ? [$a, $b] : [$b, $a];
+            }
+        }
         return [date('Y-m-01'), date('Y-m-d')];
     }
 
@@ -70,8 +95,9 @@ final class Filters
         // Super Admin tidak dibatasi (kotak centangnya tetap tampil sesuai status global).
         $tutup = self::tutupAktif();
         $lock = self::tutupBerlaku();
+        [$tFrom, $tTo] = $tutup ? self::tutupPeriode() : [null, null];
         if ($lock) {
-            [$from, $to] = self::tutupPeriode();
+            [$from, $to] = [$tFrom, $tTo];
         }
         $dir = $r->str('dir');
         $kind = $r->str('kind');
@@ -82,7 +108,7 @@ final class Filters
             'dir' => in_array($dir, ['in', 'out'], true) ? $dir : '',
             'kind' => in_array($kind, ['pendapatan', 'biaya', 'pajak', 'pembiayaan', 'transfer', 'lainnya'], true) ? $kind : '',
             'party' => mb_substr(trim($r->str('party')), 0, 190),
-            'q' => $q, 'flagged' => $r->str('flagged') === '1', 'tutup' => $tutup, 'tutupLock' => $lock,
+            'q' => $q, 'flagged' => $r->str('flagged') === '1', 'tutup' => $tutup, 'tutupLock' => $lock, 'tutup_from' => $tFrom, 'tutup_to' => $tTo,
             'status' => in_array($r->str('status'), ['komplit', 'belum'], true) ? $r->str('status') : '',   // status data: komplit | belum (belum komplit)
         ];
     }

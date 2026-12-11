@@ -47,7 +47,7 @@ final class TransactionController extends Controller
         if (!empty($f['flagged'])) {
             $base['flagged'] = '1';
         }
-        unset($base['tutup'], $base['tutupLock']);   // status "Tutup bulan" disimpan di server (app_settings), bukan query tautan
+        unset($base['tutup'], $base['tutupLock'], $base['tutup_from'], $base['tutup_to']);   // status "Tutup bulan" disimpan di server (app_settings), bukan query tautan
         $data = [
             'res' => $res, 'f' => $f, 'sort' => $sort, 'page' => $page, 'pages' => $pages, 'perPage' => self::PER_PAGE,
             'base' => $base, 'isAdmin' => $this->isAdmin(), 'includeVoid' => $includeVoid,
@@ -273,15 +273,31 @@ final class TransactionController extends Controller
         return $this->json(['ok' => true, 'code' => \App\Services\VoucherCode::preview('transactions', \App\Services\VoucherCode::prefixFor($acc, $dir), $date, $accId)]);
     }
 
-    /** Aktif/nonaktifkan "Tutup bulan" untuk SEMUA akun kecuali Super Admin (hanya Super Admin yang mengubahnya; JSON). Viewer & Accounting mengikuti otomatis di daftar Transaksi, Kas Kecil, Jurnal & ekspor. */
+    /**
+     * Aktif/nonaktifkan "Tutup bulan" untuk SEMUA akun kecuali Super Admin (hanya Super Admin yang mengubahnya; JSON), seperti Mutasi Bank di Cashflow MRB:
+     * Super Admin menentukan dulu Dari s.d. Sampai di filter, lalu mencentang -> rentang itu disimpan ('YYYY-MM-DD..YYYY-MM-DD') dan dikunci untuk
+     * Viewer & Accounting di daftar Transaksi, Kas Kecil, Jurnal & ekspor, sampai centang dihilangkan.
+     */
     public function tutupBulan(): Response
     {
         $on = $this->req->str('on') === '1';
-        if ($on !== Filters::tutupAktif()) {
-            \App\Models\Setting::set(Filters::TUTUP_KEY, $on ? '1' : '0');
-            Audit::log($on ? 'tutup_bulan_on' : 'tutup_bulan_off', 'setting', Filters::TUTUP_KEY, $on ? 'Tutup bulan diaktifkan (berlaku untuk semua akun kecuali Super Admin)' : 'Tutup bulan dinonaktifkan');
+        if ($on) {
+            $range = Filters::tutupSusun($this->req->str('from'), $this->req->str('to'));
+            if ($range === null) {
+                return $this->fail('Isi dulu tanggal Dari dan Sampai di filter, lalu centang Tutup bulan.');
+            }
+            if ($range !== (string) \App\Models\Setting::get(Filters::TUTUP_KEY, '0')) {
+                \App\Models\Setting::set(Filters::TUTUP_KEY, $range);
+                [$a, $b] = explode('..', $range);
+                Audit::log('tutup_bulan_on', 'setting', Filters::TUTUP_KEY, 'Tutup bulan diaktifkan: ' . $a . ' s.d. ' . $b . ' (berlaku untuk semua akun kecuali Super Admin)');
+            }
+            return $this->json(['ok' => true, 'on' => true, 'range' => $range]);
         }
-        return $this->json(['ok' => true, 'on' => $on]);
+        if (Filters::tutupAktif()) {
+            \App\Models\Setting::set(Filters::TUTUP_KEY, '0');
+            Audit::log('tutup_bulan_off', 'setting', Filters::TUTUP_KEY, 'Tutup bulan dinonaktifkan');
+        }
+        return $this->json(['ok' => true, 'on' => false]);
     }
 
     /** Daftar pilihan No. Invoice/PO menurut jenis transaksi (JSON; hanya Super Admin). */
