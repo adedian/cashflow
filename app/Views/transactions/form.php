@@ -46,7 +46,7 @@ $renderLine = static function (array $r, bool $first, string $auto) use ($catHtm
     $info = $ref !== '' ? ($refInfos[$ref] ?? null) : null;
     $refHtml = $legacyLink
         ? '<div class="line-pick line-pick-ref"><input type="hidden" name="line_ref[]" value=""><span class="help">—</span></div>'
-        : '<div class="line-pick line-pick-ref"><div class="line-ref" data-combo-remote="/api/refs" data-dir-name="direction" data-combo-create-event data-placeholder="Cari / ketik No. invoice / PO…" data-tx="' . ($id ? (int) $id : '') . '" data-selected="' . e($info ? json_encode($info, JSON_UNESCAPED_UNICODE) : 'null') . '">'
+        : '<div class="line-pick line-pick-ref"><div class="line-ref" data-combo-remote="/api/refs" data-dir-name="direction" data-party-id="counterparty" data-combo-create-event data-placeholder="Cari / ketik No. invoice / PO…" data-tx="' . ($id ? (int) $id : '') . '" data-selected="' . e($info ? json_encode($info, JSON_UNESCAPED_UNICODE) : 'null') . '">'
             . '<input type="hidden" class="combo-value" name="line_ref[]" value="' . e($ref) . '"></div></div>';
     return '<div class="line-row">'
         . '<input class="input line-desc" name="line_desc[]"' . $idD . ' maxlength="500" value="' . e((string) ($r['description'] ?? '')) . '" placeholder="Uraian" aria-label="Uraian"' . ($first ? $auto : '') . '>'
@@ -144,7 +144,7 @@ $renderLine = static function (array $r, bool $first, string $auto) use ($catHtm
           <div class="ref-hint mt-1">Transaksi ini tercatat sebagai bukti penerimaan <a href="<?= e(url('/invoices/' . (int) $t['legacy_link'])) ?>">Piutang #<?= (int) $t['legacy_link'] ?></a> (data historis), sehingga kolom No. Invoice / PO tidak dapat diubah. Lepaskan tautannya di halaman Piutang bila perlu.</div>
         <?php endif; ?>
         <span class="help">Setiap uraian punya No. invoice / PO, kategori, proyek, jumlah, dan catatannya sendiri (mis. tagihan dan potongan PPh). Jumlah boleh bernilai negatif untuk potongan: awali dengan tanda −. Total dijumlahkan otomatis; laporan per kategori dan per proyek dihitung dari tiap uraian. “Tambah Potongan PPh” menambah satu baris potongan otomatis (negatif) senilai persentase × (jumlah uraian ÷ 0,11); jumlah uraian lainnya tidak berubah.</span>
-        <span class="help">No. invoice / PO: pilihan mengikuti jenis transaksi — Mutasi Masuk → Piutang / Proyeksi penerimaan; Mutasi Keluar → Hutang / Proyeksi pengeluaran. Kosongkan bila tanpa referensi. Belum ada di daftar? Ketik nomornya lalu pilih “Tambah”. Beberapa uraian boleh memilih invoice yang sama (jumlahnya dijumlahkan).</span>
+        <span class="help">No. invoice / PO: pilihan mengikuti jenis transaksi — Mutasi Masuk → Piutang / Proyeksi penerimaan; Mutasi Keluar → Hutang / Proyeksi pengeluaran. Bila Pihak sudah dipilih, daftar hanya menampilkan tagihan milik pihak itu (kosongkan Pihak untuk melihat semua). Kosongkan bila tanpa referensi. Belum ada di daftar? Ketik nomornya lalu pilih “Tambah”. Beberapa uraian boleh memilih invoice yang sama (jumlahnya dijumlahkan).</span>
         <?= $fe('items') ?><?= $fe('description') ?><?= $fe('category_id') ?><?= $fe('project_id') ?><?= $fe('source_ref') ?>
         <?php if (!empty($errors['_dup'])): ?><label class="check"><input type="checkbox" name="confirm_dup" value="1">Ini pembayaran terpisah — tetap catat</label><?php endif; ?>
         <?php $legacyRef = trim((string) $v('ref_no')); if ($legacyRef !== '' && $id && !array_filter($lineRows, static fn($lr) => trim((string) ($lr['source_ref'] ?? '')) !== '')): ?>

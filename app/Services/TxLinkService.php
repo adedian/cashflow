@@ -433,10 +433,14 @@ final class TxLinkService
     /**
      * @return array<int,array<string,mixed>> item pilihan; 'group' menandai jenis sumber (Piutang | Hutang | Proyeksi)
      */
-    public static function options(string $dir, string $q, ?int $exceptTx, int $limit = 40): array
+    public static function options(string $dir, string $q, ?int $exceptTx, int $limit = 40, string $party = ''): array
     {
         $ex = $exceptTx ?? 0;
         $q = mb_substr(trim($q), 0, 80);
+        // Pihak terpilih di formulir → hanya tagihan milik pihak itu (nama customer/supplier sama; kolasi tidak peka huruf besar/kecil);
+        // Proyeksi tidak punya pihak, jadi dicocokkan lewat uraiannya. Referensi yang sedang tertaut ke transaksi ini tetap ikut tampil.
+        $party = PartyService::clean($party);
+        $likeParty = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $party) . '%';
         $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
         $out = [];
         $own = $ex > 0 ? self::linkOf($ex) : null;
@@ -445,6 +449,10 @@ final class TxLinkService
         if ($dir === 'in') {
             $w = 'i.issue_status = "terbit" AND i.paid_known = 1 AND (i.amount - i.paid + COALESCE((SELECT SUM(p.amount) FROM invoice_payments p JOIN transactions t ON t.id = p.transaction_id WHERE p.invoice_id = i.id AND p.transaction_id = ? AND t.voided_at IS NULL), 0) > 0.004 OR i.id = ?)';
             $p = [$ex, $ownId('invoice')];
+            if ($party !== '') {
+                $w .= ' AND (TRIM(i.customer) = ? OR i.id = ?)';
+                array_push($p, $party, $ownId('invoice'));
+            }
             if ($q !== '') {
                 $w .= ' AND (i.invoice_no LIKE ? OR i.customer LIKE ? OR i.description LIKE ? OR i.project_name LIKE ?)';
                 array_push($p, $like, $like, $like, $like);
@@ -457,6 +465,10 @@ final class TxLinkService
         } else {
             $w = 'd.voided_at IS NULL AND (d.amount - COALESCE((SELECT SUM(p.amount) FROM debt_payments p LEFT JOIN transactions t ON t.id = p.transaction_id WHERE p.debt_id = d.id AND (p.transaction_id IS NULL OR (t.voided_at IS NULL AND p.transaction_id <> ?))), 0) > 0.004 OR d.id = ?)';
             $p = [$ex, $ownId('debt')];
+            if ($party !== '') {
+                $w .= ' AND (TRIM(d.supplier) = ? OR d.id = ?)';
+                array_push($p, $party, $ownId('debt'));
+            }
             if ($q !== '') {
                 $w .= ' AND (d.ref_no LIKE ? OR d.supplier LIKE ? OR d.description LIKE ?)';
                 array_push($p, $like, $like, $like);
@@ -469,6 +481,10 @@ final class TxLinkService
         }
         $w = 'f.direction = ? AND f.is_active = 1 AND f.id NOT IN (SELECT forecast_item_id FROM debts WHERE forecast_item_id IS NOT NULL) AND f.id NOT IN (SELECT forecast_item_id FROM invoices WHERE forecast_item_id IS NOT NULL)';
         $p = [$dir];
+        if ($party !== '') {
+            $w .= ' AND (f.description LIKE ? OR f.id = ?)';
+            array_push($p, $likeParty, $ownId('forecast'));
+        }
         if ($q !== '') {
             $w .= ' AND f.description LIKE ?';
             $p[] = $like;

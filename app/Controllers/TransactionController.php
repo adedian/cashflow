@@ -307,7 +307,8 @@ final class TransactionController extends Controller
         $tx = $this->req->int('tx') ?: null;
         $this->releaseSession();
         try {
-            return $this->json(['ok' => true, 'dir' => $dir, 'items' => TxLinkService::options($dir, $this->req->str('q'), $tx)]);
+            $party = PartyService::clean($this->req->str('party'));
+            return $this->json(['ok' => true, 'dir' => $dir, 'party' => $party, 'items' => TxLinkService::options($dir, $this->req->str('q'), $tx, 40, $party)]);
         } catch (\Throwable $e) {
             app_log('refs gagal: ' . $e->getMessage());
             return $this->fail('Daftar referensi gagal dimuat.', 500);
