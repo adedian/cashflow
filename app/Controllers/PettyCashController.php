@@ -62,11 +62,24 @@ final class PettyCashController extends Controller
     public function show(string $id): Response
     {
         $e = $this->load((int) $id);
-        $actions = '<a class="btn btn-light" href="' . e(url('/petty-cash')) . '">Kembali</a>';
+        // panah ◀ ▶: catatan sebelumnya (lebih lama) / berikutnya (lebih baru) menurut urutan buku kas kecil (tanggal, id); yang dibatalkan dilewati
+        $nav = '';
+        foreach (['prev' => ['<', 'DESC', 'chev-l', 'Sebelumnya', 'Panah kiri', 'paling awal'], 'next' => ['>', 'ASC', 'chev-r', 'Berikutnya', 'Panah kanan', 'paling akhir']] as $dir => [$op, $ord, $ico, $lbl, $key, $edge]) {
+            $n = Db::one("SELECT id, voucher_code, entry_date FROM petty_cash_entries WHERE voided_at IS NULL AND (entry_date, id) $op (?, ?) ORDER BY entry_date $ord, id $ord LIMIT 1", [$e['entry_date'], (int) $e['id']]);
+            if ($n) {
+                $nav .= '<a class="btn btn-light btn-nav" data-tx-nav="' . $dir . '" href="' . e(url('/petty-cash/' . (int) $n['id'])) . '" title="' . e("$lbl: " . ($n['voucher_code'] ?: 'Tanpa kode bukti') . ' · ' . fmt_date($n['entry_date']) . " ($key)") . '" aria-label="' . e($lbl) . '"><svg class="i"><use href="#i-' . $ico . '"/></svg></a>';
+            } else {
+                $nav .= '<span class="btn btn-light btn-nav is-disabled" aria-disabled="true" title="Ini catatan ' . $edge . '"><svg class="i"><use href="#i-' . $ico . '"/></svg></span>';
+            }
+        }
+        $actions = $nav . '<a class="btn btn-light" href="' . e(url('/petty-cash')) . '">Kembali</a>';
+        if ($this->can('petty_cash.create')) {
+            $actions .= '<a class="btn btn-light" href="' . e(url('/petty-cash/new')) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah catatan</a>';
+        }
         if ($this->can('petty_cash.edit') && $e['voided_at'] === null) {
             $actions .= '<a class="btn btn-orange" href="' . e(url('/petty-cash/' . (int) $e['id'] . '/edit')) . '"><svg class="i i-sm"><use href="#i-edit"/></svg>Ubah</a>';
         }
-        Page::set(['title' => 'Detail kas kecil', 'subtitle' => ($e['voucher_code'] ?: '-') . ' · ' . fmt_date($e['entry_date']), 'actions' => $actions]);
+        Page::set(['title' => 'Detail kas kecil', 'subtitle' => ($e['voucher_code'] ?: '-') . ' · ' . fmt_date($e['entry_date']), 'actions' => $actions, 'scripts' => ['tx-nav.js']]);
         return $this->view('petty/show', ['e' => $e, 'lines' => PettyCashService::lines($e), 'canDelete' => $this->can('petty_cash.delete'), 'isAdmin' => $this->isAdmin()]);
     }
 
