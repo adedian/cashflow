@@ -1247,8 +1247,8 @@ table.tbl.tx, .tbl.tx th, .tbl.tx td, .tbl.tx td .sub, .tbl.tx td .pill, .tbl.tx
   body.inv-fit .main > .watermark { flex: none; margin-top: 0; padding: 0 16px 6px; }
 }
 
-/* Proyeksi (layar >= 1100 x 820 px): "freeze panes" seperti Piutang Usaha di Cashflow MRB. Halaman tidak ikut bergulir: pita biru dan kartu
-   filter tetap di tempatnya; catatan, Saldo Awal, dan semua bulan ada di .fc-scroll yang bergulir. Judul bulan (+ saldo awal bulan) dan
+/* Proyeksi (layar >= 1100 x 820 px): "freeze panes" seperti menu Proyeksi di Cashflow MRB. Halaman tidak ikut bergulir: pita biru, kartu
+   filter, catatan + Saldo Awal, dan info riwayat tetap di tempatnya; hanya bulan-bulan di .fc-scroll yang bergulir. Judul bulan (+ saldo awal bulan) dan
    judul kolom menempel di atas area gulir; saat baris berpindah bulan, judul bulan berikutnya mendorong yang lama sehingga nama bulannya
    berganti otomatis. Kelas body.fc-fit dipasang lewat Page 'bodyClass'. Layar lebih pendek: halaman bergulir biasa. */
 @media screen and (min-width: 1100px) and (min-height: 820px) {
@@ -1257,6 +1257,8 @@ table.tbl.tx, .tbl.tx th, .tbl.tx td, .tbl.tx td .sub, .tbl.tx td .pill, .tbl.tx
   body.fc-fit .main > .content { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-bottom: 6px; }
   body.fc-fit .main > .content > * { flex: none; }
   body.fc-fit .main > .content > #fcResults { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  body.fc-fit #fcResults > .fc-toolbar, body.fc-fit #fcResults > .fc-result, body.fc-fit #fcResults > .fc-history { flex: none; margin-bottom: 10px; }
+  body.fc-fit #fcResults > .fc-history { padding-top: 5px; padding-bottom: 5px; }
   body.fc-fit #fcResults > .fc-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   body.fc-fit .main > .watermark { flex: none; margin-top: 0; padding: 0 16px 6px; }
   /* sticky hanya bekerja bila leluhurnya bukan kotak gulir: overflow:hidden/auto diganti clip/visible */
@@ -1265,6 +1267,16 @@ table.tbl.tx, .tbl.tx th, .tbl.tx td, .tbl.tx td .sub, .tbl.tx td .pill, .tbl.tx
   body.fc-fit .fc-month .card-head { position: sticky; top: 0; z-index: 6; height: 46px; box-sizing: border-box; margin: 0; padding: 0 18px; flex-wrap: nowrap; background: #fff; border-bottom: 1px solid var(--line); }
   body.fc-fit .fc-month .card-head .fc-open { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   body.fc-fit .fc-month .tbl thead th { top: 46px; z-index: 5; border-bottom: 0; box-shadow: inset 0 -1px 0 var(--line); }
+}
+/* Proyeksi, layar lebar: lebar kolom tetap sama di setiap bulan (kolom sejajar saat digulir); uraian membagi sisa lebar */
+@media screen and (min-width: 1360px) and (min-height: 820px) {
+  body.fc-fit .tbl.fc-tbl { table-layout: fixed; width: 100%; }
+  body.fc-fit .fc-tbl .c-date { width: 92px; }
+  body.fc-fit .fc-tbl .c-acc { width: 180px; }
+  body.fc-fit .fc-tbl .c-amt { width: 132px; }
+  body.fc-fit .fc-tbl .c-st { width: 200px; white-space: normal; }
+  body.fc-fit .fc-tbl .c-off { width: 78px; }
+  body.fc-fit .fc-tbl .c-act { width: 156px; }
 }
 
 /* Invoice Belum Terbit: isian jatuh tempo/pembayaran disembunyikan di form Tambah Invoice (atribut hidden harus menang atas .field) */

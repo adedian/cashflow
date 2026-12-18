@@ -3,7 +3,6 @@ $cols = $isAdmin ? 8 : 6;   // Tanggal, Uraian, Rekening, Masuk, Keluar, Status 
 $stLbl = ['lunas' => 'lunas', 'sebagian' => 'sebagian', 'belum' => 'belum dibayar', 'konfirmasi' => 'perlu konfirmasi', 'batal' => 'dibatalkan'];
 $stTone = ['lunas' => 'pill-green', 'sebagian' => 'pill-yellow', 'belum' => 'pill-blue', 'konfirmasi' => 'pill-yellow', 'batal' => 'pill-gray'];
 ?>
-<div class="fc-scroll"><?php /* area gulir (layar besar): judul bulan + judul kolom menempel di atasnya; hanya baris yang bergulir */ ?>
 <span hidden id="fcAutoPeriod" data-from="<?= e($f['from'] ?? '') ?>" data-to="<?= e($f['to'] ?? '') ?>"></span>
 <div class="fc-toolbar">
   <div class="alert alert-info fc-note">
@@ -36,6 +35,7 @@ $histQs = qs_merge(\App\Controllers\ForecastController::queryOf($f), ['riwayat' 
     <a class="btn btn-ghost btn-sm" href="<?= e(url('/forecast') . ($histQs !== '' ? '?' . $histQs : '')) ?>"><?= $history ? 'Sembunyikan riwayat' : 'Tampilkan riwayat' ?></a>
   </div>
 <?php endif; ?>
+<div class="fc-scroll"><?php /* area gulir (layar besar): hanya bulan-bulan yang bergulir; judul bulan + judul kolom menempel di atasnya */ ?>
 <?php if (!$months): ?>
   <div class="card"><div class="empty"><svg class="i"><use href="#i-trend"/></svg><p><?= $filtered ? 'Tidak ada item proyeksi yang cocok dengan filter.' : ($closedCount > 0 ? 'Semua item proyeksi sudah selesai (lunas / diterima).' : 'Belum ada item proyeksi.') ?></p></div></div>
 <?php endif; ?>
@@ -48,7 +48,7 @@ $ubEnd = bcadd((string) $ubOpen, (string) $unissuedSum['total'], 2); ?>
     <span class="muted fc-open">Saldo awal bulan <b class="num"><?= e(money($c['open'])) ?></b></span>
   </div>
   <div class="table-wrap">
-    <table class="tbl stack fc">
+    <table class="tbl stack fc fc-tbl">
       <thead><tr><th class="c-date">Tanggal</th><th>Uraian</th><th class="c-acc">Rekening</th><th class="r c-amt">Masuk</th><th class="r c-amt">Keluar</th><th class="c-st">Status</th><?php if ($isAdmin): ?><th class="c-off" title="Centang agar baris ini tidak ikut dihitung di Proyeksi">Tidak dihitung</th><th class="c-act"><span class="sr-only">Aksi</span></th><?php endif; ?></tr></thead>
       <tbody>
       <?php foreach ($list as $it): $in = $it['direction'] === 'in'; $off = (int) ($it['calc_off'] ?? 0) === 1; ?>
