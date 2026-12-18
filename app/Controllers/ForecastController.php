@@ -37,7 +37,7 @@ final class ForecastController extends Controller
             return Response::html(\App\Core\View::partial('forecast/_list', $data));
         }
         $actions = export_button('proyeksi', $this->history() ? ['riwayat' => '1'] : [], 'btn btn-light') . ($this->isAdmin() ? '<a class="btn btn-orange" href="' . e(url('/forecast/new')) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah item</a>' : '');
-        Page::set(['title' => 'Proyeksi', 'subtitle' => 'Rencana penerimaan & pengeluaran (estimasi, bukan transaksi aktual)', 'actions' => $actions, 'scripts' => ['forecast.js']]);
+        Page::set(['title' => 'Proyeksi', 'subtitle' => 'Rencana penerimaan & pengeluaran (estimasi, bukan transaksi aktual)', 'actions' => $actions, 'scripts' => ['forecast.js'], 'bodyClass' => 'fc-fit']);
         return $this->view('forecast/index', $data);
     }
 

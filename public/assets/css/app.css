@@ -1247,6 +1247,26 @@ table.tbl.tx, .tbl.tx th, .tbl.tx td, .tbl.tx td .sub, .tbl.tx td .pill, .tbl.tx
   body.inv-fit .main > .watermark { flex: none; margin-top: 0; padding: 0 16px 6px; }
 }
 
+/* Proyeksi (layar >= 1100 x 820 px): "freeze panes" seperti Piutang Usaha di Cashflow MRB. Halaman tidak ikut bergulir: pita biru dan kartu
+   filter tetap di tempatnya; catatan, Saldo Awal, dan semua bulan ada di .fc-scroll yang bergulir. Judul bulan (+ saldo awal bulan) dan
+   judul kolom menempel di atas area gulir; saat baris berpindah bulan, judul bulan berikutnya mendorong yang lama sehingga nama bulannya
+   berganti otomatis. Kelas body.fc-fit dipasang lewat Page 'bodyClass'. Layar lebih pendek: halaman bergulir biasa. */
+@media screen and (min-width: 1100px) and (min-height: 820px) {
+  body.fc-fit { overflow: hidden; }
+  body.fc-fit .main { height: 100vh; min-height: 0; }
+  body.fc-fit .main > .content { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-bottom: 6px; }
+  body.fc-fit .main > .content > * { flex: none; }
+  body.fc-fit .main > .content > #fcResults { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  body.fc-fit #fcResults > .fc-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  body.fc-fit .main > .watermark { flex: none; margin-top: 0; padding: 0 16px 6px; }
+  /* sticky hanya bekerja bila leluhurnya bukan kotak gulir: overflow:hidden/auto diganti clip/visible */
+  body.fc-fit .fc-month.card-flush { overflow: clip; }
+  body.fc-fit .fc-month .table-wrap { overflow: visible; }
+  body.fc-fit .fc-month .card-head { position: sticky; top: 0; z-index: 6; height: 46px; box-sizing: border-box; margin: 0; padding: 0 18px; flex-wrap: nowrap; background: #fff; border-bottom: 1px solid var(--line); }
+  body.fc-fit .fc-month .card-head .fc-open { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body.fc-fit .fc-month .tbl thead th { top: 46px; z-index: 5; border-bottom: 0; box-shadow: inset 0 -1px 0 var(--line); }
+}
+
 /* Invoice Belum Terbit: isian jatuh tempo/pembayaran disembunyikan di form Tambah Invoice (atribut hidden harus menang atas .field) */
 .field[hidden] { display: none !important; }
 .req[hidden] { display: none !important; }

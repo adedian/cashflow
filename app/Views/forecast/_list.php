@@ -3,6 +3,7 @@ $cols = $isAdmin ? 8 : 6;   // Tanggal, Uraian, Rekening, Masuk, Keluar, Status 
 $stLbl = ['lunas' => 'lunas', 'sebagian' => 'sebagian', 'belum' => 'belum dibayar', 'konfirmasi' => 'perlu konfirmasi', 'batal' => 'dibatalkan'];
 $stTone = ['lunas' => 'pill-green', 'sebagian' => 'pill-yellow', 'belum' => 'pill-blue', 'konfirmasi' => 'pill-yellow', 'batal' => 'pill-gray'];
 ?>
+<div class="fc-scroll"><?php /* area gulir (layar besar): judul bulan + judul kolom menempel di atasnya; hanya baris yang bergulir */ ?>
 <span hidden id="fcAutoPeriod" data-from="<?= e($f['from'] ?? '') ?>" data-to="<?= e($f['to'] ?? '') ?>"></span>
 <div class="fc-toolbar">
   <div class="alert alert-info fc-note">
@@ -151,3 +152,4 @@ $ubEnd = bcadd((string) $ubOpen, (string) $unissuedSum['total'], 2); ?>
   <?php endif; ?>
   <p class="help" style="padding:10px 16px 14px;margin:0">Data langsung dari menu Piutang → Invoice Belum Terbit (bukan item proyeksi, tidak ada duplikat; bagian ini selalu tampil walau filter di atas aktif): menampilkan <b>sisa</b> per project (nominal awal − yang sudah diterbitkan). Saldo awal bagian ini = saldo proyeksi akhir bulan terakhir di atas; sisa belum terbit ditambahkan sebagai pemasukan sehingga menghasilkan saldo proyeksi akhir di bagian ini. Belum menjadi piutang jatuh tempo, <b>tidak mengubah saldo per bulan</b> di atas maupun pengingat; setiap kali sebagian diterbitkan, sisa di sini berkurang dan invoice yang terbit masuk Proyeksi sesuai tanggal jatuh tempo. Pencatatan yang sudah habis diterbitkan tidak lagi tampil di sini (histori ada di menu Piutang).</p>
 </section>
+</div>
