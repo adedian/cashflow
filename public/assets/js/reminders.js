@@ -33,7 +33,7 @@
     }).join('');
     return '<a class="' + cls + '" href="' + H.url('/reminders?cat=' + encodeURIComponent(c.key)) + '" data-cat="' + H.esc(c.key) + '" aria-label="' + H.esc(c.label) + ': ' + c.count + ' tagihan">' +
       '<div class="rc-top"><span class="rc-name">' + H.esc(c.label) + '' + '</span><span class="rc-n">' + c.count + '</span></div>' +
-      '<div class="rc-amt num">' + (c.count ? H.money(c.total) : 'Rp 0') + '</div>' +
+      '<div class="rc-amt num">' + (c.count ? H.money(c.total) : 'Rp 0,00') + '</div>' +
       '<div class="rc-badges">' + (badges || '<span class="rc-ok">' + (c.count ? 'Belum ada yang mendesak' : (c.dir === 'in' ? 'Tidak ada piutang' : 'Tidak ada tagihan')) + '</span>') + '</div>' +
       (c.next_due ? '<div class="rc-next">Terdekat ' + H.fmtDate(c.next_due) + '</div>' : '') + '</a>';
   }

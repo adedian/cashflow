@@ -140,7 +140,7 @@ final class InvoiceController extends Controller
             $this->releaseSession();
             return Response::html(\App\Core\View::partial($unissued ? 'invoices/_unissued' : 'invoices/_list', $data));
         }
-        $actions = ($unissued ? '' : export_button('piutang', ['kind' => $kind, 'q' => $q, 'status' => $status], 'btn btn-light'))
+        $actions = ($unissued ? '' : export_button('piutang', ['kind' => $kind, 'q' => $q, 'status' => $status], 'btn btn-light') . export_button('kartu_piutang', ['kind' => $kind, 'q' => $q, 'status' => $status], 'btn btn-light', 'Cetak Kartu'))
             . ($this->canKind($kind, 'create') ? '<a class="btn btn-orange" href="' . e(url('/invoices/new?kind=' . $kind . ($unissued ? '&issue=' . InvoiceIssueService::BELUM : ''))) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah ' . ($kind === 'lampu' ? 'piutang lampu' : ($kind === 'lain' ? 'piutang lain-lain' : 'invoice')) . '</a>' : '');
         $tabs = [];
         foreach (self::KINDS as $k => $label) {

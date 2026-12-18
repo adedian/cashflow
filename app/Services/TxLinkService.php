@@ -326,6 +326,11 @@ final class TxLinkService
             $r['status'] = (int) $r['linked'] ? null : ForecastService::status($r, $r['realized']);
             // sisa yang diakhiri tidak lagi menjadi estimasi aktif: tidak dihitung ke saldo proyeksi (histori tetap tampil)
             $r['eff'] = $r['status'] === 'diakhiri' ? '0.00' : $r['left'];
+            // sisa di bawah Rp 500 (mis. 0,86 akibat pembulatan) dihilangkan dari Proyeksi: tidak tampil dan tidak dihitung
+            $r['tiny'] = ForecastService::isTiny($r['eff']);
+            if ($r['tiny']) {
+                $r['eff'] = '0.00';
+            }
         }
         unset($r);
         return $rows;

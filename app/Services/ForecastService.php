@@ -20,6 +20,9 @@ final class ForecastService
 {
     private const EPS = '0.004';
 
+    /** Nominal di bawah ini (mis. sisa 0,86 akibat pembulatan) dihilangkan dari Proyeksi: tidak tampil dan tidak dihitung. */
+    public const MIN_AMOUNT = '500.00';
+
     public const STATUS_LABEL = [
         'belum' => 'Belum terealisasi',
         'sebagian' => 'Realisasi Sebagian',
@@ -67,11 +70,26 @@ final class ForecastService
      */
     public static function isDone(array $it): bool
     {
+        if (!empty($it['tiny'])) {
+            return true;   // sisa di bawah MIN_AMOUNT: dihilangkan dari Proyeksi (riwayat tetap dapat ditampilkan)
+        }
         if (bccomp((string) $it['eff'], '0', 2) !== 0) {
             return false;
         }
         return ($it['status'] ?? null) === 'diakhiri'
             || (int) $it['is_active'] === 1 && ($it['paid_at'] !== null || ($it['status'] ?? null) === 'terealisasi');
+    }
+
+    /** Nominal sisa yang terlalu kecil untuk diproyeksikan (> 0 tetapi < MIN_AMOUNT). */
+    public static function isTiny(string $amount): bool
+    {
+        return bccomp($amount, '0', 2) > 0 && bccomp($amount, self::MIN_AMOUNT, 2) < 0;
+    }
+
+    /** Apakah baris ikut dihitung di saldo/total Proyeksi: aktif dan tidak dicentang "tidak ikut dihitung". */
+    public static function counts(array $it): bool
+    {
+        return (int) $it['is_active'] === 1 && (int) ($it['calc_off'] ?? 0) === 0;
     }
 
     /**

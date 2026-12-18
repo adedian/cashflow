@@ -41,7 +41,7 @@
   var ip = document.getElementById('issue_project');
   if (ip) {
     var sv = document.getElementById('saldoView');
-    var fmt = function (n) { return 'Rp ' + Number(n).toLocaleString('id-ID', { maximumFractionDigits: 2 }); };
+    var fmt = function (n) { return 'Rp ' + Number(n).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
     ip.addEventListener('change', function () {
       var o = ip.options[ip.selectedIndex];
       if (sv && o) sv.textContent = fmt(o.getAttribute('data-remaining') || '0');

@@ -42,7 +42,7 @@
       var t = 0;
       Array.prototype.forEach.call(box.querySelectorAll('.line-amt'), function (i) { var n = num(i.value); if (n !== null) t += n; });
       t = Math.round(t * 100) / 100;
-      if (totalEl) { totalEl.value = t.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); totalEl.classList.toggle('neg', t < 0); }
+      if (totalEl) { totalEl.value = t.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); totalEl.classList.toggle('neg', t < 0); }
       if (addBtn) addBtn.disabled = box.querySelectorAll('.line-row').length >= max;
     };
     box.addEventListener('input', function (e) { if (e.target.classList.contains('line-amt')) recalc(); });

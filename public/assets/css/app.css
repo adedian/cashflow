@@ -1289,3 +1289,12 @@ table.tbl.tx, .tbl.tx th, .tbl.tx td, .tbl.tx td .sub, .tbl.tx td .pill, .tbl.tx
 }
 .fc tfoot tr.s-grand th, .fc tfoot tr.s-grand td { background: var(--blue-100); border-top: 2px solid var(--blue); font-size: 13.5px; }
 @media (max-width: 767px) { table.tbl.stack.fc tfoot tr.s-grand { background: var(--blue-100); } }
+
+/* Proyeksi: centang "Tidak dihitung" per baris — baris tampil redup, nominalnya dicoret dan tidak masuk saldo/total */
+.fc th.c-off, .fc td.c-off { width: 78px; text-align: center; white-space: normal; }
+.fc th.c-off { font-size: 11px; line-height: 1.2; }
+.fc-off-cb { width: 18px; height: 18px; cursor: pointer; accent-color: var(--blue); vertical-align: middle; }
+.fc-off-cb:disabled { cursor: wait; opacity: .6; }
+.tbl tr.voided td.c-off, .tbl tr.voided td.c-act { opacity: 1; text-decoration: none; }
+.tbl tr.fc-off td { text-decoration: none; }
+.tbl tr.fc-off td.c-amt, .tbl tr.fc-off td.r.num { text-decoration: line-through; }

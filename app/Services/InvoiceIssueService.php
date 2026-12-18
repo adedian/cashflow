@@ -73,7 +73,7 @@ final class InvoiceIssueService
     public static function rows(int $limit = 500): array
     {
         return Db::all(
-            "SELECT i.id, i.customer, i.project_id, COALESCE(p.name, i.project_name) AS project, i.invoice_no, i.description, i.invoice_date, i.amount, i.note, i.work_status,
+            "SELECT i.id, i.customer, i.project_id, COALESCE(p.name, i.project_name) AS project, i.invoice_no, i.description, i.invoice_date, i.amount, i.note, i.work_status, i.proj_off,
                     " . self::ISSUED . " AS issued, i.amount - " . self::ISSUED . " AS remaining
              FROM invoices i LEFT JOIN projects p ON p.id = i.project_id
              WHERE i.kind = 'proyek' AND i.issue_status = 'belum_terbit'

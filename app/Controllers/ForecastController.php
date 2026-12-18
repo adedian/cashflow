@@ -131,6 +131,32 @@ final class ForecastController extends Controller
         return $this->json(['ok' => true, 'on' => false]);
     }
 
+    /**
+     * Centang "tidak ikut dihitung" pada satu baris Proyeksi (hanya Super Admin; JSON): baris tetap tampil, tetapi nominalnya tidak masuk saldo/total
+     * proyeksi (seperti dimatikan). $kind = 'item' (item proyeksi) atau 'unissued' (Piutang Belum Terbit Invoice). Tidak mengubah transaksi/piutang/saldo aktual.
+     */
+    public function calc(string $kind, string $id): Response
+    {
+        $off = $this->req->str('off') === '1' ? 1 : 0;
+        $tbl = $kind === 'unissued' ? 'invoices' : 'forecast_items';
+        $col = $kind === 'unissued' ? 'proj_off' : 'calc_off';
+        $row = ctype_digit($id) ? Db::one($kind === 'unissued' ? "SELECT id, invoice_no, project_name, $col AS cur FROM invoices WHERE id = ? AND kind = 'proyek' AND issue_status = 'belum_terbit'" : "SELECT id, description, $col AS cur FROM forecast_items WHERE id = ?", [(int) $id]) : null;
+        if (!$row) {
+            return $this->fail('Baris tidak ditemukan.', 404);
+        }
+        if ((int) $row['cur'] !== $off) {
+            Db::tx(function () use ($tbl, $col, $id, $off, $row, $kind) {
+                Db::q("UPDATE $tbl SET $col = ? WHERE id = ?", [$off, (int) $id]);
+                $what = $kind === 'unissued' ? 'Belum Terbit #' . (int) $id . ' ' . (string) ($row['project_name'] ?? $row['invoice_no'] ?? '') : (string) $row['description'];
+                Audit::log($off ? 'forecast_calc_off' : 'forecast_calc_on', $kind === 'unissued' ? 'invoice' : 'forecast', (string) $id,
+                    ($off ? 'Proyeksi: tidak ikut dihitung — ' : 'Proyeksi: ikut dihitung lagi — ') . mb_substr($what, 0, 120), [$col => (int) $row['cur']], [$col => $off]);
+                Version::bump('forecast');
+                if ($kind === 'unissued') { Version::bump('invoices'); }
+            });
+        }
+        return $this->json(['ok' => true, 'off' => (bool) $off]);
+    }
+
     /** @param array<int,array> $links hasil LinkService::info @param array<int,string> $debtCat id proyeksi => kategori hutang */
     private static function catKey(array $it, array $links, array $debtCat): string
     {
@@ -192,7 +218,7 @@ final class ForecastController extends Controller
             $in = '0.00';
             $out = '0.00';
             foreach ($list as $it) {
-                if (!$it['is_active']) {
+                if (!ForecastService::counts($it)) {   // nonaktif atau dicentang "tidak ikut dihitung"
                     continue;
                 }
                 if ($it['direction'] === 'in') { $in = bcadd($in, (string) $it['eff'], 2); } else { $out = bcadd($out, (string) $it['eff'], 2); }
@@ -208,6 +234,26 @@ final class ForecastController extends Controller
         if ($links) {
             foreach (Db::all('SELECT forecast_item_id AS fid, category FROM debts WHERE forecast_item_id IS NOT NULL') as $d) {
                 $debtCat[(int) $d['fid']] = (string) $d['category'];
+            }
+        }
+        // Periode bawaan (halaman dibuka tanpa from/to) seperti Cashflow MRB: "dari" = tanggal item terawal yang MASIH ada di daftar (belum lunas/diakhiri/di bawah
+        // Rp 500, kecuali riwayat ditampilkan), "sampai" = tanggal item terakhir yang masih ada di daftar. Dihitung ulang tiap muat/refresh, jadi item baru yang lebih awal otomatis menggeser tanggalnya.
+        // Tidak berlaku saat Tutup bulan mengunci rentang, atau bila pengguna sendiri mengisi/mengosongkan tanggal.
+        $auto = !$f['tutupLock'] && !array_key_exists('from', $this->req->query) && !array_key_exists('to', $this->req->query);
+        if ($auto) {
+            $first = null;
+            $last = null;
+            foreach ($items as $it) {
+                if (!$history && ForecastService::isDone($it)) {
+                    continue;
+                }
+                $d = $it['expected_date'] ?: $it['period_month'] . '-01';
+                if ($first === null || $d < $first) { $first = $d; }
+                if ($last === null || $d > $last) { $last = $d; }
+            }
+            if ($first !== null) {
+                $f['from'] = $first;
+                $f['to'] = $last;
             }
         }
         $closedCount = 0;
@@ -232,19 +278,31 @@ final class ForecastController extends Controller
             }
             $months[$it['period_month']][] = $it;
             $shown++;
-            if ($it['is_active']) {
+            if (ForecastService::counts($it)) {
                 if ($it['direction'] === 'in') { $tin = bcadd($tin, (string) $it['eff'], 2); } else { $tout = bcadd($tout, (string) $it['eff'], 2); }
             }
         }
         ksort($months);
         $catOpts = array_intersect_key(self::FILTER_CAT, $catSeen);   // pilihan kategori dinamis: hanya yang ada di data
-        $filtered = $f['q'] !== '' || $f['from'] !== '' || $f['to'] !== '' || $f['kategori'] !== '' || $f['status'] !== '' || $f['jenis'] !== '';
-        // Piutang Belum Terbit Invoice: dibaca langsung dari invoices (status belum_terbit), bukan item proyeksi; tidak masuk saldo/jatuh tempo
-        $unissued = \App\Services\InvoiceIssueService::rows();
+        // "filtered" = pengguna benar-benar menyaring (periode bawaan otomatis tidak dihitung sebagai filter)
+        $filtered = $f['q'] !== '' || (!$auto && ($f['from'] !== '' || $f['to'] !== '')) || $f['kategori'] !== '' || $f['status'] !== '' || $f['jenis'] !== '';
+        // Piutang Belum Terbit Invoice: dibaca langsung dari invoices (status belum_terbit), bukan item proyeksi; selalu tampil (tidak ikut disaring)
+        // dan tidak masuk saldo/jatuh tempo bulanan. Sisa di bawah Rp 500 dihilangkan; baris yang dicentang "tidak ikut dihitung" tetap tampil tetapi tidak dijumlahkan.
+        $unissued = array_values(array_filter(\App\Services\InvoiceIssueService::rows(), static fn($u) => !ForecastService::isTiny((string) $u['remaining'])));
+        $ubTotal = '0.00';
+        $ubCount = 0;
+        $ubProj = [];
+        foreach ($unissued as $u) {
+            $ubProj[(string) ($u['project'] ?? '') . '#' . (int) ($u['project_id'] ?? 0)] = true;
+            if (!(int) $u['proj_off']) {
+                $ubTotal = bcadd($ubTotal, (string) $u['remaining'], 2);
+                $ubCount++;
+            }
+        }
         // Belum Terbit dilanjutkan dari saldo akhir bulan terakhir (atau saldo awal bila belum ada bulan); sisa belum terbit ditambahkan sebagai pemasukan
-        return ['unissued' => $unissued, 'unissuedSum' => \App\Services\InvoiceIssueService::summary(), 'unissuedOpen' => $bal, 'months' => $months, 'chain' => $chain, 'startBalance' => $bank, 'asOf' => $asOf, 'isAdmin' => $this->isAdmin(), 'links' => $links,
+        return ['unissued' => $unissued, 'unissuedSum' => ['n' => count($unissued), 'total' => $ubTotal, 'counted' => $ubCount, 'projects' => count($ubProj)], 'unissuedOpen' => $bal, 'months' => $months, 'chain' => $chain, 'startBalance' => $bank, 'asOf' => $asOf, 'isAdmin' => $this->isAdmin(), 'links' => $links,
             'totalItems' => count($items) - ($history ? 0 : $closedCount), 'closedCount' => $closedCount, 'history' => $history,
-            'f' => $f, 'filtered' => $filtered, 'shown' => $shown, 'sumIn' => $tin, 'sumOut' => $tout, 'catOpts' => $catOpts];
+            'f' => $f, 'autoPeriod' => $auto, 'filtered' => $filtered, 'shown' => $shown, 'sumIn' => $tin, 'sumOut' => $tout, 'catOpts' => $catOpts];
     }
 
     private function find(int $id): array

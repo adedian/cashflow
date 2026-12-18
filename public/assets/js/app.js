@@ -14,7 +14,7 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   };
-  // Format Rupiah dari string desimal (tanpa float untuk nilai besar): "1234567.5" -> "Rp 1.234.567,50"
+  // Format Rupiah dari string desimal (tanpa float untuk nilai besar): "1234567.5" -> "Rp 1.234.567,50"; "100000" -> "Rp 100.000,00"
   HME.money = function (v, prefix) {
     if (v === null || v === undefined || v === '') v = '0';
     var s = String(v), neg = false;
@@ -22,10 +22,9 @@
     var parts = s.split('.');
     var int = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     var dec = (parts[1] || '').slice(0, 2);
-    while (dec.length < 2 && dec.length > 0) dec += '0';
-    if (/^0*$/.test(dec)) dec = '';
-    if (/^0+$/.test(parts[0]) && dec === '') neg = false;
-    return (neg ? '-' : '') + (prefix === false ? '' : 'Rp ') + int + (dec ? ',' + dec : '');
+    while (dec.length < 2) dec += '0';   // selalu 2 angka di belakang koma
+    if (/^0+$/.test(parts[0]) && /^0*$/.test(dec)) neg = false;
+    return (neg ? '-' : '') + (prefix === false ? '' : 'Rp ') + int + ',' + dec;
   };
   HME.compact = function (n) {
     n = Number(n) || 0;
@@ -225,6 +224,31 @@
   HME.debounce = function (fn, ms) { var t; return function () { var a = arguments, c = this; clearTimeout(t); t = setTimeout(function () { fn.apply(c, a); }, ms); }; };
   HME.qs = function (sel, root) { return (root || document).querySelector(sel); };
   HME.qsa = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+
+  /* ---------- isian nominal: otomatis 2 angka di belakang koma ----------
+     Saat kolom nominal ditinggalkan (dan saat halaman dimuat), "100000" / "100.000" menjadi "100.000,00".
+     Aturan baca sama dengan parse_amount() di server; isian yang tidak sah dibiarkan apa adanya (server yang menolaknya). */
+  var MONEY_SEL = ['amount', 'paid', 'opening_balance', 'credit_limit', 'price', 'line_amount[]', 'item_price[]', 'line_debit[]', 'line_credit[]']
+    .map(function (n) { return 'input[name="' + n + '"]'; }).join(',');
+  HME.moneyInput = function (raw) {
+    var v = String(raw == null ? '' : raw).replace(/Rp|rp|\s/g, '');
+    if (v === '') return null;
+    if (/^-?\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(v)) v = v.replace(/\./g, '').replace(',', '.');
+    else if (/^-?\d+,\d{1,2}$/.test(v)) v = v.replace(',', '.');
+    if (!/^-?\d{1,16}(\.\d{1,2})?$/.test(v)) return null;
+    return HME.money(v, false);
+  };
+  function fixMoney(el) {
+    if (!el || el.readOnly || el.disabled || el.value === '') return;
+    var f = HME.moneyInput(el.value);
+    if (f !== null && f !== el.value) el.value = f;
+  }
+  document.addEventListener('focusout', function (ev) {
+    var t = ev.target;
+    if (t && t.matches && t.matches(MONEY_SEL)) fixMoney(t);
+  });
+  function fixAllMoney() { Array.prototype.forEach.call(document.querySelectorAll(MONEY_SEL), fixMoney); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fixAllMoney); else fixAllMoney();
 })();
 
 /* filter lanjutan: otomatis terbuka pada layar lebar */

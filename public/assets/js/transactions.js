@@ -140,7 +140,7 @@
     return r === null || b <= 0 ? 0 : Math.round(r * b / 11) / 100;
   }
   function totalNum() { return Math.round((baseNum() - pphCutNum()) * 100) / 100; }
-  var idr = function (n) { return n.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); };
+  var idr = function (n) { return n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
   function pphPaint() {   // baris potongan (hanya tampil) + rumusnya; tampil hanya bila fitur aktif
     if (!pphEl.row) return;
     var on = pphEl.inp && !pphEl.inp.disabled, r = pphRate(), base = baseNum(), cut = pphCutNum();
@@ -190,7 +190,7 @@
         if (i === 0) { d.id = 'description'; a.id = 'amount'; } else { d.removeAttribute('id'); a.removeAttribute('id'); }
       });
       pphPaint();
-      if (totalEl) { var t = totalNum(); totalEl.value = t.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); totalEl.classList.toggle('neg', t < 0); }
+      if (totalEl) { var t = totalNum(); totalEl.value = t.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); totalEl.classList.toggle('neg', t < 0); }
       if (addBtn) addBtn.disabled = rows.length >= max;
       if (onLinesChange) onLinesChange();
     };
@@ -420,7 +420,7 @@
     var fld = { counterparty: document.getElementById('counterparty'), account: document.getElementById('account_id') };
     (function () { var n = fld.counterparty; if (n) { n.addEventListener('input', function () { delete n.dataset.auto; }); n.addEventListener('change', function () { delete n.dataset.auto; }); } })();
     if (fld.account) fld.account.addEventListener('change', function () { delete fld.account.dataset.auto; });
-    var fmt = function (n) { return 'Rp ' + n.toLocaleString('id-ID', { maximumFractionDigits: 2 }); };
+    var fmt = function (n) { return 'Rp ' + n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
     var rowRoot = function (row) { return row.querySelector('.line-ref'); };
     var pickedOf = function (row) { var r = rowRoot(row); return r && r.__picked ? r.__picked : null; };
     var setHint = function (row, text, warn) {
@@ -522,7 +522,7 @@
         $('qrDueReq').hidden = out;
         var names = []; try { names = JSON.parse(qParty.getAttribute(out ? 'data-suppliers' : 'data-parties') || '[]'); } catch (x) { names = []; }
         fillParties(names, fld.counterparty ? fld.counterparty.value : '');
-        qNo.value = typed || ''; qAmt.value = a !== null && a > 0 ? a.toLocaleString('id-ID', { maximumFractionDigits: 2 }) : '';
+        qNo.value = typed || ''; qAmt.value = a !== null && a > 0 ? a.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
         qDue.value = ''; qDesc.value = row ? row.querySelector('.line-desc').value.trim().slice(0, 255) : '';
         H.openModal('quickRef'); setTimeout(function () { (qNo.value ? (qParty.value ? qAmt : qParty.parentNode.querySelector('.combo-input') || qParty) : qNo).focus(); }, 60);
       };
@@ -563,7 +563,7 @@
       };
       qSave.addEventListener('click', saveRef);
       [qNo, qAmt, qDue, qDesc].forEach(function (i) { i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveRef(); } }); });
-      qAmt.addEventListener('blur', function () { var v = num(qAmt.value); if (v !== null) qAmt.value = v.toLocaleString('id-ID', { maximumFractionDigits: 2 }); });
+      qAmt.addEventListener('blur', function () { var v = num(qAmt.value); if (v !== null) qAmt.value = v.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); });
     }
   }
 })();

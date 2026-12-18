@@ -41,7 +41,7 @@ function asset(string $path): string
 
 /**
  * Format Rupiah dari string desimal (tidak memakai float).
- * Contoh: "1250000" -> "Rp 1.250.000"; "-14798.51" -> "-Rp 14.798,51".
+ * Selalu 2 angka di belakang koma. Contoh: "1250000" -> "Rp 1.250.000,00"; "-14798.51" -> "-Rp 14.798,51".
  */
 function money($value, bool $prefix = true): string
 {
@@ -55,7 +55,7 @@ function money($value, bool $prefix = true): string
     }
     [$int, $dec] = explode('.', $v);
     $int = preg_replace('/\B(?=(\d{3})+(?!\d))/', '.', $int);
-    $out = $int . ($dec !== '00' ? ',' . $dec : '');
+    $out = $int . ',' . $dec;   // selalu 2 angka di belakang koma: 100.000 -> 100.000,00
     if ($neg && (float) $v == 0.0) {
         $neg = false;
     }
