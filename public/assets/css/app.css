@@ -1227,6 +1227,26 @@ table.tbl.tx, .tbl.tx th, .tbl.tx td, .tbl.tx td .sub, .tbl.tx td .pill, .tbl.tx
   body.tx-fit .main > .watermark { flex: none; margin-top: 0; padding: 0 16px 6px; }
 }
 
+/* Piutang (layar >= 1100 x 720 px): "freeze panes" seperti Piutang Usaha di Cashflow MRB. Halaman tidak ikut bergulir: pita biru + tab,
+   kartu filter, dan kartu ringkasan tetap di tempatnya; hanya baris tabel yang bergulir di dalam kotak tabel (tinggi = sisa layar) dengan
+   judul kolom menempel di atasnya; pager & catatan tetap di dasar. Berlaku untuk semua tab Piutang (Proyek, Lampu, Lain-lain, Invoice
+   Belum Terbit). Kelas body.inv-fit dipasang lewat Page 'bodyClass'. Layar lebih pendek: halaman bergulir biasa. */
+@media screen and (min-width: 1100px) and (min-height: 720px) {
+  body.inv-fit { overflow: hidden; }
+  body.inv-fit .main { height: 100vh; min-height: 0; }
+  body.inv-fit .main > .content { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-bottom: 6px; }
+  body.inv-fit .main > .content > * { flex: none; }
+  body.inv-fit .main > .content > #invResults { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  body.inv-fit #invResults > * { flex: none; }
+  body.inv-fit #invResults > .card-flush { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  body.inv-fit #invResults > .card-flush > .table-wrap { flex: 0 1 auto; min-height: 0; margin-top: 0; overflow: auto; overscroll-behavior: contain; }
+  body.inv-fit #invResults > .card-flush > .pager, body.inv-fit #invResults > .card-flush > .empty { flex: none; }
+  body.inv-fit #invResults > .card-flush .tbl { border-collapse: separate; border-spacing: 0; }
+  body.inv-fit #invResults > .card-flush .tbl thead th { z-index: 2; box-shadow: 0 1px 0 var(--line); }
+  body.inv-fit #invResults > .help { margin: 10px 4px 4px; }
+  body.inv-fit .main > .watermark { flex: none; margin-top: 0; padding: 0 16px 6px; }
+}
+
 /* Invoice Belum Terbit: isian jatuh tempo/pembayaran disembunyikan di form Tambah Invoice (atribut hidden harus menang atas .field) */
 .field[hidden] { display: none !important; }
 .req[hidden] { display: none !important; }

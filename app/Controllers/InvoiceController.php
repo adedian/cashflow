@@ -151,7 +151,7 @@ final class InvoiceController extends Controller
         if ($this->canKind('proyek', 'view')) {
             $tabs[] = ['href' => url('/invoices?kind=proyek&issue=' . InvoiceIssueService::BELUM), 'label' => 'Invoice Belum Terbit', 'active' => $unissued];
         }
-        Page::set(['title' => 'Piutang', 'subtitle' => $unissued ? 'Invoice yang belum diterbitkan: belum menjadi piutang, tanpa jatuh tempo dan tanpa pengingat' : ($kind === 'lampu' ? 'Rekap piutang penjualan lampu (tidak memengaruhi saldo kas)' : ($kind === 'lain' ? 'Piutang di luar proyek & penjualan lampu, mis. pinjaman ke pihak lain (tidak memengaruhi saldo kas)' : 'Register invoice & pembayaran proyek (tidak memengaruhi saldo kas)')), 'actions' => $actions, 'tabs' => $tabs, 'scripts' => ['invoices.js']]);
+        Page::set(['title' => 'Piutang', 'subtitle' => $unissued ? 'Invoice yang belum diterbitkan: belum menjadi piutang, tanpa jatuh tempo dan tanpa pengingat' : ($kind === 'lampu' ? 'Rekap piutang penjualan lampu (tidak memengaruhi saldo kas)' : ($kind === 'lain' ? 'Piutang di luar proyek & penjualan lampu, mis. pinjaman ke pihak lain (tidak memengaruhi saldo kas)' : 'Register invoice & pembayaran proyek (tidak memengaruhi saldo kas)')), 'actions' => $actions, 'tabs' => $tabs, 'scripts' => ['invoices.js'], 'bodyClass' => 'inv-fit']);
         return $this->view('invoices/index', $data);
     }
 
