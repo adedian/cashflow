@@ -131,6 +131,7 @@
     function readOptions() {
       var out = [];
       Array.prototype.forEach.call(sel.children, function (c) {
+        if (c.hidden) return;   // opsi yang disaring halaman (mis. rekening milik Pihak lain)
         if (c.tagName === 'OPTGROUP') {
           out.push({ group: c.label });
           Array.prototype.forEach.call(c.children, function (o) { out.push({ value: o.value, text: o.textContent.trim(), sub: o.getAttribute('data-sub') || '', disabled: o.disabled }); });

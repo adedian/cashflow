@@ -301,19 +301,25 @@
     Array.prototype.forEach.call(dirs, function (r) { r.addEventListener('change', render); });
     render();
   })();
-  /* --- Pihak ↔ Bank/rekening pihak saling terhubung: memilih Pihak mengisi rekening miliknya (rekening pertama bila beberapa);
-         memilih rekening mengisi Pihak pemiliknya. Pemilik rekening dibaca dari data-party pada opsi (master Rekening Lawan). --- */
+  /* --- Pihak ↔ Bank/rekening pihak saling terhubung: setelah Pihak dipilih, dropdown hanya memuat rekening miliknya; bila cuma satu
+         langsung terisi, bila beberapa pengguna memilih sendiri. Memilih rekening mengisi Pihak pemiliknya. Pemilik dibaca dari data-party,
+         nama di buku tabungan (a.n.) dari data-holder pada opsi (master Rekening Lawan). --- */
   (function () {
     var party = document.getElementById('counterparty'), bank = document.getElementById('counterparty_detail');
     if (!party || !bank) return;
     var syncing = false;
     var low = function (s) { return String(s || '').trim().toLowerCase(); };
+    var optOf = function (label) { return Array.prototype.filter.call(bank.options, function (x) { return x.value === label; })[0]; };
     var ownerOf = function (label) {
-      var o = Array.prototype.filter.call(bank.options, function (x) { return x.value === label; })[0];
+      var o = optOf(label);
       return o ? (o.dataset.party || '') : '';
     };
+    // Nama pemilik rekening dianggap satu dengan Pihak pemilik rekening itu: memanggil salah satunya menemukan rekening yang sama.
+    var isHolder = function (o, name) { return !!o && low(name) !== '' && low(o.dataset.holder) === low(name); };
     var accountsOf = function (name) {
-      return Array.prototype.filter.call(bank.options, function (x) { return x.value !== '' && low(x.dataset.party) === low(name); });
+      var all = Array.prototype.filter.call(bank.options, function (x) { return x.value !== '' && (low(x.dataset.party) === low(name) || isHolder(x, name)); });
+      var own = function (x) { return low(x.dataset.party) === low(name); };
+      return all.filter(own).concat(all.filter(function (x) { return !own(x); }));   // rekening milik Pihak itu sendiri didahulukan
     };
     var change = function (sel, val) {   // setel nilai (tambah opsinya bila belum ada) lalu beri tahu combo.js lewat event change
       syncing = true;
@@ -323,19 +329,36 @@
         sel.dispatchEvent(new Event('change', { bubbles: true }));
       } finally { syncing = false; }
     };
+    // saring pilihan: Pihak terisi -> hanya rekeningnya (opsi kosong dan yang sedang terpilih tetap ada)
+    var filter = function () {
+      var p = party.value, accs = p ? accountsOf(p) : [];
+      Array.prototype.forEach.call(bank.options, function (o) {
+        o.hidden = p !== '' && o.value !== '' && o.value !== bank.value && accs.indexOf(o) < 0;
+      });
+    };
+    var note = document.getElementById('cpCount');
+    var tell = function () {
+      if (!note) return;
+      var n = party.value ? accountsOf(party.value).length : 0;
+      note.hidden = n < 2;
+      note.textContent = n < 2 ? '' : 'Pihak ini punya ' + n + ' rekening — pilih salah satu.';
+    };
+    var refresh = function () { filter(); tell(); };
     party.addEventListener('change', function () {
       if (syncing) return;
       var p = party.value, accs = p ? accountsOf(p) : [], cur = bank.value, curOwner = ownerOf(cur);
       if (accs.length) {
-        if (!accs.some(function (o) { return o.value === cur; })) change(bank, accs[0].value);
-      } else if (cur !== '' && curOwner !== '' && low(curOwner) !== low(p)) {
+        if (!accs.some(function (o) { return o.value === cur; })) change(bank, accs.length === 1 ? accs[0].value : '');
+      } else if (cur !== '' && curOwner !== '' && low(curOwner) !== low(p) && !isHolder(optOf(cur), p)) {
         change(bank, '');   // rekening milik pihak lain tidak boleh tersisa di pihak yang baru
       }
+      refresh();
     });
     bank.addEventListener('change', function () {
       if (syncing) return;
+      setTimeout(refresh, 0);   // setelah Pihak (mungkin) ikut terisi di bawah
       var owner = ownerOf(bank.value);
-      if (owner !== '' && low(owner) !== low(party.value)) {
+      if (owner !== '' && low(owner) !== low(party.value) && !isHolder(optOf(bank.value), party.value)) {
         var prev = party.value;
         var canon = Array.prototype.filter.call(party.options, function (o) { return low(o.value) === low(owner); })[0];
         change(party, canon ? canon.value : owner);
@@ -343,6 +366,7 @@
         if (prev !== '' && window.HME && HME.toast) HME.toast('Pihak berubah dari “' + prev + '” menjadi “' + (canon ? canon.value : owner) + '” karena rekening ini terdaftar atas pemilik itu. Salah? Perbaiki Pihak rekening di Master Data → Rekening Lawan.', 'warn', 7000);
       }
     });
+    refresh();
   })();
 
   /* --- Bank/rekening pihak: pilihan "Tambah “…” sebagai baru" membuka dialog ringkas, simpan ke master lalu langsung dipilih. --- */

@@ -27,7 +27,7 @@ final class Lookup
     public static function counterpartyAccounts(bool $all = false): array
     {
         // party_name: pemilik rekening (master Customer) — dipakai formulir Transaksi untuk menautkan Pihak ↔ Bank/rekening
-        return Db::all('SELECT c.id, c.label, c.is_active, c.party_id, p.name AS party_name FROM counterparty_accounts c LEFT JOIN parties p ON p.id = c.party_id' . ($all ? '' : ' WHERE c.is_active = 1') . ' ORDER BY c.label');
+        return Db::all('SELECT c.id, c.label, c.is_active, c.party_id, c.account_holder, p.name AS party_name FROM counterparty_accounts c LEFT JOIN parties p ON p.id = c.party_id' . ($all ? '' : ' WHERE c.is_active = 1') . ' ORDER BY c.label');
     }
 
     public const KIND_LABEL = [

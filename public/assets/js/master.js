@@ -14,6 +14,17 @@
   sync();
 })();
 
+/* Rekening Lawan: "+ Rekening" di baris mengisi Pihak pada formulir tambah, tinggal isi bank & nomor. */
+document.addEventListener('click', function (e) {
+  var b = e.target.closest ? e.target.closest('[data-cp-add]') : null;
+  var party = document.getElementById('ncp'), bank = document.getElementById('ncb');
+  if (!b || !party || !bank) return;
+  party.value = b.getAttribute('data-cp-add');
+  ['ncb', 'ncn', 'nch'].forEach(function (id) { var f = document.getElementById(id); if (f) f.value = ''; });
+  party.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  bank.focus({ preventScroll: true });
+});
+
 /* Master Data (semua tab): kotak "Cari" di atas tabel — menyaring baris saat mengetik (tanpa memuat ulang halaman).
    Yang dicocokkan: teks sel + isi kolom isian (input) + pilihan yang sedang terpilih pada dropdown. Beberapa kata = semuanya harus cocok.
    Huruf besar/kecil dan aksen diabaikan. Baris pesan kosong (satu sel colspan) tidak ikut disaring. */

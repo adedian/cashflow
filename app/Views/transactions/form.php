@@ -101,13 +101,21 @@ $renderLine = static function (array $r, bool $first, string $auto) use ($catHtm
       </div>
       <div class="field">
         <label for="counterparty">Pihak (penerima/pembayar)</label>
-        <?php $curParty = trim((string) $v('counterparty')); $partyNames = array_column($parties, 'name'); ?>
+        <?php $curParty = trim((string) $v('counterparty')); $partyNames = array_column($parties, 'name');
+        // Pencarian Pihak ikut mencocokkan nama pemilik & bank/no. rekening miliknya (master Rekening Lawan): mengetik nama di buku tabungan menemukan Pihaknya.
+        $partySub = [];
+        foreach ($counterpartyAccounts as $ca) {
+            $pk = mb_strtolower((string) ($ca['party_name'] ?? ''));
+            if ($pk === '') { continue; }
+            $holder = trim((string) ($ca['account_holder'] ?? ''));
+            $partySub[$pk][] = ($holder !== '' ? 'a.n. ' . $holder . ' · ' : '') . cp_label($ca['label']);
+        } ?>
         <div class="field-pick"><select class="input" id="counterparty" name="counterparty" data-combo data-combo-create="/api/parties" data-combo-placeholder="Ketik untuk mencari pihak…"<?= $auto ?>>
           <option value="">— pilih pihak —</option>
           <?php if ($curParty !== '' && !in_array(mb_strtolower($curParty), array_map('mb_strtolower', $partyNames), true)): ?><option value="<?= e($curParty) ?>" selected><?= e($curParty) ?> (belum di master)</option><?php endif; ?>
-          <?php foreach ($partyNames as $pn): ?><option value="<?= e($pn) ?>" <?= mb_strtolower($pn) === mb_strtolower($curParty) ? 'selected' : '' ?>><?= e($pn) ?></option><?php endforeach; ?>
+          <?php foreach ($partyNames as $pn): $sub = implode(' | ', $partySub[mb_strtolower($pn)] ?? []); ?><option value="<?= e($pn) ?>"<?= $sub !== '' ? ' data-sub="' . e($sub) . '"' : '' ?> <?= mb_strtolower($pn) === mb_strtolower($curParty) ? 'selected' : '' ?>><?= e($pn) ?></option><?php endforeach; ?>
         </select></div><?= $fe('counterparty') ?>
-        <span class="help">Tidak ada di daftar? Ketik namanya lalu pilih “Tambah”. Daftar dikelola di <a href="<?= e(url('/master?tab=parties')) ?>">Master Data → Customer</a>.</span>
+        <span class="help">Bisa dicari juga lewat nama pemilik atau nomor rekeningnya. Tidak ada di daftar? Ketik namanya lalu pilih “Tambah”. Daftar dikelola di <a href="<?= e(url('/master?tab=parties')) ?>">Master Data → Customer</a>.</span>
         <?php /* Pihak = rekening internal (Master Data → Rekening → Pihak terkait): mutasi lawannya otomatis tercatat di rekening itu (MirrorService); teks petunjuk diisi transactions.js */ ?>
         <div class="alert alert-info mt-1" id="mirrorHint" role="status" aria-live="polite" hidden data-map="<?= e(json_encode($mirrorMap ?? [], JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT)) ?>" style="margin-bottom:0"></div>
       </div>
@@ -157,10 +165,13 @@ $renderLine = static function (array $r, bool $first, string $auto) use ($catHtm
           <option value="">— pilih rekening lawan —</option>
           <?php $curCp = trim((string) $v('counterparty_detail')); $cpLabels = array_column($counterpartyAccounts, 'label'); ?>
           <?php if ($curCp !== '' && !in_array($curCp, $cpLabels, true)): ?><option value="<?= e($curCp) ?>" selected><?= e(cp_label($curCp)) ?> (belum di master)</option><?php endif; ?>
-          <?php /* data-party = pemilik rekening; transactions.js menautkan Pihak ↔ Bank/rekening lewat atribut ini */ ?>
-          <?php foreach ($counterpartyAccounts as $ca): ?><option value="<?= e($ca['label']) ?>" data-party="<?= e((string) ($ca['party_name'] ?? '')) ?>" <?= $ca['label'] === $curCp ? 'selected' : '' ?>><?= e(cp_label($ca['label'])) ?></option><?php endforeach; ?>
+          <?php /* data-party = Pihak pemilik, data-holder = nama di buku tabungan; transactions.js menautkan Pihak ↔ Bank/rekening lewat atribut ini */ ?>
+          <?php foreach ($counterpartyAccounts as $ca):
+            $holder = trim((string) ($ca['account_holder'] ?? ''));
+            $caSub = implode(' · ', array_filter([trim((string) ($ca['party_name'] ?? '')), $holder !== '' ? 'a.n. ' . $holder : ''], static fn($x) => $x !== '')); ?><option value="<?= e($ca['label']) ?>" data-party="<?= e((string) ($ca['party_name'] ?? '')) ?>" data-holder="<?= e($holder) ?>"<?= $caSub !== '' ? ' data-sub="' . e($caSub) . '"' : '' ?> <?= $ca['label'] === $curCp ? 'selected' : '' ?>><?= e(cp_label($ca['label'])) ?></option><?php endforeach; ?>
         </select></div><?= $fe('counterparty_detail') ?>
-        <span class="help">Terisi otomatis dari Pihak yang dipilih (dan sebaliknya); bagian ini yang tercetak di bukti BK/BM. Rekening baru: ketik bank dan nomornya lalu pilih “Tambah”. Daftar dikelola di <a href="<?= e(url('/master?tab=counterparties')) ?>">Master Data → Rekening Lawan</a>.</span>
+        <span class="help" id="cpCount" role="status" hidden></span>
+        <span class="help">Setelah Pihak dipilih, daftar hanya memuat rekening Pihak itu (satu rekening langsung terisi; kosongkan Pihak untuk melihat semua). Bagian ini yang tercetak di bukti BK/BM. Rekening baru: ketik bank dan nomornya lalu pilih “Tambah”. Daftar dikelola di <a href="<?= e(url('/master?tab=counterparties')) ?>">Master Data → Rekening Lawan</a>.</span>
       </div>
     </div>
     <div class="field mt-3">

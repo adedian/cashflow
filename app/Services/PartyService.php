@@ -45,6 +45,38 @@ final class PartyService
         return Db::q("INSERT IGNORE INTO parties (name) SELECT DISTINCT TRIM(counterparty) FROM transactions WHERE counterparty IS NOT NULL AND TRIM(counterparty) <> ''")->rowCount();
     }
 
+    /**
+     * Nama-nama yang dianggap SATU pihak saat mencari tagihan (No. Invoice/PO): nama pihak itu sendiri, nama pemilik rekening lawan
+     * miliknya (Master Data → Rekening Lawan), dan sebaliknya — bila yang dipilih adalah nama pemilik rekening, pihaknya ikut.
+     * @return string[] huruf kecil, tanpa duplikat, selalu memuat nama yang diminta
+     */
+    public static function aliases(string $name): array
+    {
+        $n = mb_strtolower(self::clean($name));
+        if ($n === '') {
+            return [];
+        }
+        $names = [$n => true];
+        $parties = [];
+        $rows = Db::all(
+            'SELECT c.party_id, p.name AS party_name FROM counterparty_accounts c JOIN parties p ON p.id = c.party_id
+             WHERE LOWER(TRIM(p.name)) = ? OR LOWER(TRIM(c.account_holder)) = ?',
+            [$n, $n]
+        );
+        foreach ($rows as $r) {
+            $parties[(int) $r['party_id']] = true;
+            $names[mb_strtolower(trim((string) $r['party_name']))] = true;
+        }
+        if ($parties) {
+            $in = implode(',', array_fill(0, count($parties), '?'));
+            foreach (Db::all("SELECT account_holder FROM counterparty_accounts WHERE party_id IN ($in) AND account_holder IS NOT NULL", array_keys($parties)) as $r) {
+                $names[mb_strtolower(trim((string) $r['account_holder']))] = true;
+            }
+        }
+        unset($names['']);
+        return array_map('strval', array_keys($names));
+    }
+
     /** Daftar untuk dropdown: aktif + (opsional) nilai yang sedang dipakai walau nonaktif. */
     public static function options(?string $keep = null): array
     {

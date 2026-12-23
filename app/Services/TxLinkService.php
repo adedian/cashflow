@@ -445,7 +445,8 @@ final class TxLinkService
         // Pihak terpilih di formulir → hanya tagihan milik pihak itu (nama customer/supplier sama; kolasi tidak peka huruf besar/kecil);
         // Proyeksi tidak punya pihak, jadi dicocokkan lewat uraiannya. Referensi yang sedang tertaut ke transaksi ini tetap ikut tampil.
         $party = PartyService::clean($party);
-        $likeParty = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $party) . '%';
+        $names = $party !== '' ? PartyService::aliases($party) : [];   // Pihak + nama pemilik rekeningnya dianggap satu
+        $nameIn = implode(',', array_fill(0, count($names), '?'));
         $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
         $out = [];
         $own = $ex > 0 ? self::linkOf($ex) : null;
@@ -455,8 +456,8 @@ final class TxLinkService
             $w = 'i.issue_status = "terbit" AND i.paid_known = 1 AND (i.amount - i.paid + COALESCE((SELECT SUM(p.amount) FROM invoice_payments p JOIN transactions t ON t.id = p.transaction_id WHERE p.invoice_id = i.id AND p.transaction_id = ? AND t.voided_at IS NULL), 0) > 0.004 OR i.id = ?)';
             $p = [$ex, $ownId('invoice')];
             if ($party !== '') {
-                $w .= ' AND (TRIM(i.customer) = ? OR i.id = ?)';
-                array_push($p, $party, $ownId('invoice'));
+                $w .= " AND (TRIM(i.customer) IN ($nameIn) OR i.id = ?)";
+                array_push($p, ...$names, ...[$ownId('invoice')]);
             }
             if ($q !== '') {
                 $w .= ' AND (i.invoice_no LIKE ? OR i.customer LIKE ? OR i.description LIKE ? OR i.project_name LIKE ?)';
@@ -471,8 +472,8 @@ final class TxLinkService
             $w = 'd.voided_at IS NULL AND (d.amount - COALESCE((SELECT SUM(p.amount) FROM debt_payments p LEFT JOIN transactions t ON t.id = p.transaction_id WHERE p.debt_id = d.id AND (p.transaction_id IS NULL OR (t.voided_at IS NULL AND p.transaction_id <> ?))), 0) > 0.004 OR d.id = ?)';
             $p = [$ex, $ownId('debt')];
             if ($party !== '') {
-                $w .= ' AND (TRIM(d.supplier) = ? OR d.id = ?)';
-                array_push($p, $party, $ownId('debt'));
+                $w .= " AND (TRIM(d.supplier) IN ($nameIn) OR d.id = ?)";
+                array_push($p, ...$names, ...[$ownId('debt')]);
             }
             if ($q !== '') {
                 $w .= ' AND (d.ref_no LIKE ? OR d.supplier LIKE ? OR d.description LIKE ?)';
@@ -487,8 +488,9 @@ final class TxLinkService
         $w = 'f.direction = ? AND f.is_active = 1 AND f.id NOT IN (SELECT forecast_item_id FROM debts WHERE forecast_item_id IS NOT NULL) AND f.id NOT IN (SELECT forecast_item_id FROM invoices WHERE forecast_item_id IS NOT NULL)';
         $p = [$dir];
         if ($party !== '') {
-            $w .= ' AND (f.description LIKE ? OR f.id = ?)';
-            array_push($p, $likeParty, $ownId('forecast'));
+            $w .= ' AND (' . str_repeat('f.description LIKE ? OR ', count($names)) . 'f.id = ?)';
+            foreach ($names as $nm) { $p[] = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $nm) . '%'; }
+            $p[] = $ownId('forecast');
         }
         if ($q !== '') {
             $w .= ' AND f.description LIKE ?';

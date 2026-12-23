@@ -180,7 +180,7 @@ $showLimit = $isEdit && ($edit['kind'] === 'facility' || $edit['credit_limit'] !
     <div class="field" style="flex:0 0 auto"><button class="btn" type="submit">Tambah</button></div>
   </form>
   <datalist id="cpParties"><?php foreach (($parties ?? []) as $pt): ?><option value="<?= e($pt['name']) ?>"><?php endforeach; ?></datalist>
-  <p class="help mt-1 mb-0">Satu rekening lawan terdiri dari <b>Pihak</b> (supplier/customer), <b>bank</b>, <b>no. rekening</b>, dan <b>nama pemilik rekening</b> (a.n. di buku tabungan, boleh berbeda dari Pihak). Daftar ini menjadi pilihan dropdown <b>Bank / rekening pihak</b> di formulir transaksi (hanya terlihat Super Admin). Teks bank + no. yang dipilih disalin ke transaksi; mengubah teks di sini ikut memperbarui transaksi yang memakainya. Kolom <b>Pihak</b> bisa diubah langsung: pilih nama yang sudah ada untuk mengalihkan rekening, atau ketik nama baru untuk mengganti nama pihak. Rekening yang dinonaktifkan tidak muncul lagi di dropdown, tetapi transaksi lama tetap utuh.</p>
+  <p class="help mt-1 mb-0"><b>Satu Pihak boleh punya beberapa rekening</b>: klik “+ Rekening” di barisnya, isi bank dan nomor, lalu Tambah. Satu rekening lawan terdiri dari <b>Pihak</b> (supplier/customer), <b>bank</b>, <b>no. rekening</b>, dan <b>nama pemilik rekening</b> (a.n. di buku tabungan, boleh berbeda dari Pihak). Daftar ini menjadi pilihan dropdown <b>Bank / rekening pihak</b> di formulir transaksi (hanya terlihat Super Admin). Teks bank + no. yang dipilih disalin ke transaksi; mengubah teks di sini ikut memperbarui transaksi yang memakainya. Kolom <b>Pihak</b> bisa diubah langsung: pilih nama yang sudah ada untuk mengalihkan rekening, atau ketik nama baru untuk mengganti nama pihak. Rekening yang dinonaktifkan tidak muncul lagi di dropdown, tetapi transaksi lama tetap utuh.</p>
 </section>
 <section class="card card-flush">
   <div class="table-wrap"><table class="tbl">
@@ -198,7 +198,7 @@ $showLimit = $isEdit && ($edit['kind'] === 'facility' || $edit['credit_limit'] !
           <?php endif; ?>
         </td>
         <td><label class="check"><input form="<?= $fid ?>" type="checkbox" name="is_active" value="1" <?= $r['is_active'] ? 'checked' : '' ?>></label></td>
-        <td><button form="<?= $fid ?>" class="btn btn-ghost btn-sm" type="submit" data-no-lock>Simpan</button></td>
+        <td class="r nowrap"><?php if ((string) ($r['party_name'] ?? '') !== ''): ?><button type="button" class="btn btn-ghost btn-sm" data-cp-add="<?= e((string) $r['party_name']) ?>" title="Tambah rekening lain untuk <?= e((string) $r['party_name']) ?>">+ Rekening</button> <?php endif; ?><button form="<?= $fid ?>" class="btn btn-ghost btn-sm" type="submit" data-no-lock>Simpan</button></td>
       </tr>
     <?php endforeach; ?>
     </tbody></table></div>
