@@ -288,7 +288,7 @@ final class PdfWriter
             default => $y0 + ($h - $block) / 2,
         };
         $pad = 2.5;
-        $isNum = $p['cell']['t'] === 'num' && in_array($st['fmt'], ['acc0', 'acc2', 'bal2', 'int'], true);
+        $isNum = $p['cell']['t'] === 'num' && in_array($st['fmt'], ['acc0', 'acc2', 'bal2', 'min2', 'int'], true);
         $padR = $isNum && str_starts_with($st['fmt'], 'acc') ? $size * 0.45 + $pad : ($isNum ? $size * 0.3 + $pad : $pad);
         $o = "q " . self::n($x) . ' ' . self::n($y0) . ' ' . self::n($w) . ' ' . self::n($h) . " re W n\nBT " . self::rgb($color) . " rg /$font " . self::n($size) . " Tf\n";
         foreach ($lines as $i => $line) {

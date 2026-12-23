@@ -14,6 +14,7 @@ final class Fmt
         'acc0' => '_(* #,##0_);_(* \(#,##0\);_(* "-"??_);_(@_)',
         'acc2' => '_(* #,##0.00_);_(* \(#,##0.00\);_(* "-"??_);_(@_)',
         'bal2' => '#,##0.00_ ;[Red]\-#,##0.00\ ',
+        'min2' => '#,##0.00_ ;\-#,##0.00\ ',
         'date' => 'd\ mmm\ yyyy',
     ];
 
@@ -67,6 +68,9 @@ final class Fmt
             case 'bal2':
                 [$neg, $int, $d] = self::parts($v, 2);
                 return [($neg ? '-' : '') . $int . ',' . $d, $neg ? 'FF0000' : null];
+            case 'min2':   // seperti bal2 tetapi tanpa warna merah
+                [$neg, $int, $d] = self::parts($v, 2);
+                return [($neg ? '-' : '') . $int . ',' . $d, null];
             case 'int':
                 [$neg, $int] = self::parts($v, 0);
                 return [($neg ? '-' : '') . $int, null];

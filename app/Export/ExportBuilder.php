@@ -687,7 +687,7 @@ final class ExportBuilder
 
     /**
      * Kartu Piutang: satu blok per Customer/Project dengan nilai kontrak (jumlah Invoice Belum Terbit project itu bila ada), lalu tiap invoice
-     * beserta pembayarannya (tanggal, kode bukti BM, nominal) dan potongan PPh yang dicatat pada transaksi pembayaran itu (merah, negatif),
+     * beserta pembayarannya (tanggal, kode bukti BM, nominal) dan potongan PPh yang dicatat pada transaksi pembayaran itu (negatif),
      * persentase dibayar/kurang, dan sisa piutang. Data dibaca dari Piutang + Transaksi (tidak ada data baru); filter sama dengan menu Piutang.
      */
     private static function kartuPiutang(Document $doc, Request $req): void
@@ -759,7 +759,6 @@ final class ExportBuilder
         $r = 5;
         $gAll = ['inv' => '0.00', 'pay' => '0.00', 'cut' => '0.00', 'rem' => '0.00'];
         $plain = ['border' => 'lrtb'];
-        $green = ['border' => 'lrtb', 'fill' => self::GREEN];
         foreach ($groups as $list) {
             $r0 = $r;
             $tot = ['inv' => '0.00', 'pay' => '0.00', 'cut' => '0.00', 'rem' => '0.00'];
@@ -811,17 +810,17 @@ final class ExportBuilder
                 foreach ($out as $k => $o) {
                     $first0 = $k === 0;
                     $last = $k === count($out) - 1;
-                    $s->date($r, 3, $first0 ? $t['invoice_date'] : null, $green + ['h' => 'center']);
-                    $s->set($r, 4, $first0 ? (string) ($t['invoice_no'] ?? '') : '', $green + ['wrap' => true]);
-                    $s->num($r, 5, $first0 ? $amount : null, $green + ['fmt' => 'acc2']);
-                    $s->date($r, 6, $o['d'], $green + ['h' => 'center']);
-                    $s->set($r, 7, $o['code'], $green + ['h' => 'center']);
-                    $s->num($r, 8, $o['v'], $green + ['fmt' => 'bal2']);
-                    $s->num($r, 9, $last && $rem !== null ? $rem : null, $green + ['fmt' => 'acc2', 'bold' => true]);
+                    $s->date($r, 3, $first0 ? $t['invoice_date'] : null, $plain + ['h' => 'center']);
+                    $s->set($r, 4, $first0 ? (string) ($t['invoice_no'] ?? '') : '', $plain + ['wrap' => true]);
+                    $s->num($r, 5, $first0 ? $amount : null, $plain + ['fmt' => 'acc2']);
+                    $s->date($r, 6, $o['d'], $plain + ['h' => 'center']);
+                    $s->set($r, 7, $o['code'], $plain + ['h' => 'center']);
+                    $s->num($r, 8, $o['v'], $plain + ['fmt' => 'min2']);
+                    $s->num($r, 9, $last && $rem !== null ? $rem : null, $plain + ['fmt' => 'acc2', 'bold' => true]);
                     $kt = $first0 ? $desc : '';
                     if ($o['ket'] !== '') { $kt = $o['ket']; }
-                    $s->set($r, 10, $kt, $green + ['wrap' => true]);
-                    $s->set($r, 11, $first0 ? $sumTxt : $o['st'], $green + ['wrap' => true, 'bold' => $first0 && $sumTxt !== 'Lunas']);
+                    $s->set($r, 10, $kt, $plain + ['wrap' => true]);
+                    $s->set($r, 11, $first0 ? $sumTxt : $o['st'], $plain + ['wrap' => true, 'bold' => $first0 && $sumTxt !== 'Lunas']);
                     $r++;
                 }
                 $tot['inv'] = bcadd($tot['inv'], $amount, 2);
@@ -841,17 +840,17 @@ final class ExportBuilder
                 $s->merge($r0, 1, $r - 1, 1)->merge($r0, 2, $r - 1, 2);
             }
             // total blok
-            $tt = ['bold' => true, 'fill' => self::CYAN, 'border' => 'lrtb', 'fmt' => 'acc2', 'size' => 11];
+            $tt = ['bold' => true, 'border' => 'lrtb', 'fmt' => 'acc2', 'size' => 11];
             $s->set($r, 1, 'TOTAL ' . (($list[0]['project'] ?? '') !== '' ? $list[0]['project'] : $list[0]['customer']), $tt + ['fmt' => 'text', 'h' => 'right'])->paint($r, 2, 4, $tt + ['fmt' => 'text'])->merge($r, 1, $r, 4);
             $s->num($r, 5, $tot['inv'], $tt);
             $s->paint($r, 6, 7, $tt + ['fmt' => 'text']);
             $s->num($r, 8, $tot['pay'], $tt);
-            $s->num($r, 9, $tot['rem'], ['fill' => 'FFFF00'] + $tt);
+            $s->num($r, 9, $tot['rem'], $tt);
             $s->paint($r, 10, 11, $tt + ['fmt' => 'text']);
             $r++;
             if (bccomp($tot['cut'], '0', 2) !== 0) {
                 $s->set($r, 1, 'Potongan PPh yang sudah dipotong', ['italic' => true, 'h' => 'right', 'border' => 'lrtb'])->paint($r, 2, 7, ['border' => 'lrtb'])->merge($r, 1, $r, 7);
-                $s->num($r, 8, $tot['cut'], ['border' => 'lrtb', 'fmt' => 'bal2', 'italic' => true]);
+                $s->num($r, 8, $tot['cut'], ['border' => 'lrtb', 'fmt' => 'min2', 'italic' => true]);
                 $s->paint($r, 9, 11, ['border' => 'lrtb']);
                 $r++;
             }
@@ -859,7 +858,7 @@ final class ExportBuilder
             foreach ($tot as $k => $v) { $gAll[$k] = bcadd($gAll[$k], $v, 2); }
         }
         if ($groups) {
-            $tt = ['bold' => true, 'fill' => self::CYAN, 'border' => 'lrtb', 'fmt' => 'acc2', 'size' => 12];
+            $tt = ['bold' => true, 'border' => 'lrtb', 'fmt' => 'acc2', 'size' => 12];
             $s->set($r, 1, 'TOTAL SEMUA', $tt + ['fmt' => 'text', 'h' => 'right'])->paint($r, 2, 4, $tt + ['fmt' => 'text'])->merge($r, 1, $r, 4);
             $s->num($r, 5, $gAll['inv'], $tt);
             $s->paint($r, 6, 7, $tt + ['fmt' => 'text']);
@@ -868,7 +867,7 @@ final class ExportBuilder
             $s->paint($r, 10, 11, $tt + ['fmt' => 'text']);
             $s->height($r, 21);
             $r++;
-            $s->set($r + 1, 1, 'Pembayaran = nominal invoice yang dilunasi (sebelum potongan PPh); baris merah = potongan PPh pada transaksi pembayaran itu. Sisa Piutang = nilai invoice dikurangi pembayaran.', ['size' => 9, 'italic' => true])->merge($r + 1, 1, $r + 1, 11);
+            $s->set($r + 1, 1, 'Pembayaran = nominal invoice yang dilunasi (sebelum potongan PPh); baris bernilai minus = potongan PPh pada transaksi pembayaran itu. Sisa Piutang = nilai invoice dikurangi pembayaran.', ['size' => 9, 'italic' => true])->merge($r + 1, 1, $r + 1, 11);
         }
     }
 

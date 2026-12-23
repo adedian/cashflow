@@ -9,7 +9,7 @@ namespace App\Export;
  *
  * Sel: ['v' => nilai, 't' => 'text'|'num'|'date', 's' => gaya, 'f' => rumus (opsional, hanya untuk Excel)].
  * Gaya (semua opsional): font, size, bold, italic, color (RRGGBB), fill (RRGGBB), border (huruf l,r,t,b),
- * h (left|center|right), v (top|center|bottom), wrap (bool), fmt (text|int|acc0|acc2|bal2|date).
+ * h (left|center|right), v (top|center|bottom), wrap (bool), fmt (text|int|acc0|acc2|bal2|min2|date).
  */
 final class Sheet
 {
