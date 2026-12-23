@@ -176,7 +176,7 @@ final class TransactionService
                 $err['counterparty_detail'] = 'Pilih rekening lawan dari daftar (tambahkan di Master Data jika belum ada).';
             }
         }
-        $err += MirrorService::validate($d);   // Pihak = rekening internal: mutasi lawan otomatis (rekening beda, tanggal sah)
+        $err += MirrorService::validate($d + ['counterparty_detail' => $existing['counterparty_detail'] ?? null]);   // tujuan = rekening internal: mutasi lawan otomatis (rekening beda, tanggal sah)
         return [$d, $err];
     }
 
@@ -427,7 +427,7 @@ final class TransactionService
                 if ($refs !== null && $refs !== []) {
                     TxLinkService::sync($id, $d, $refs, $userId, $confirmDup);   // LinkError -> seluruh penyimpanan dibatalkan
                 }
-                MirrorService::sync($id, $userId);   // Pihak = rekening internal -> mutasi lawan otomatis (atomik)
+                MirrorService::sync($id, $userId);   // tujuan = rekening internal -> mutasi lawan otomatis (atomik)
                 Version::bump('transactions');
                 return $id;
             });

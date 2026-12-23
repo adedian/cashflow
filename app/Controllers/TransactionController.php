@@ -445,7 +445,7 @@ final class TransactionController extends Controller
         $resp = $this->view('transactions/form', [
             't' => $t, 'errors' => $errors, 'id' => $id, 'warn' => $warn, 'lineRows' => $rows,
             'accounts' => Lookup::accounts(), 'categories' => Lookup::categories(), 'projects' => Lookup::projects(),
-            'counterpartyAccounts' => Lookup::counterpartyAccounts(), 'mirrorMap' => MirrorService::partyMap(),
+            'counterpartyAccounts' => Lookup::counterpartyAccounts(), 'mirrorMaps' => MirrorService::hintMaps(),
             'parties' => \App\Services\PartyService::options((string) ($t['counterparty'] ?? '')),
             'refInfos' => $refInfos,
             'suppliers' => Db::all('SELECT name FROM suppliers WHERE is_active = 1 ORDER BY name'),

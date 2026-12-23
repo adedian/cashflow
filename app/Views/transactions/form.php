@@ -1,5 +1,5 @@
 <?php
-/** @var array $t @var array $errors @var ?int $id @var ?string $warn @var array $accounts @var array $categories @var array $projects @var array $counterpartyAccounts @var string $idem @var array $lineRows @var array $refInfos @var array $suppliers @var array $mirrorMap (nama pihak huruf kecil => nama rekening internal) */  /* $t['pph_cut_rate'] = persentase Potongan PPh (kosong = tidak ada) */
+/** @var array $t @var array $errors @var ?int $id @var ?string $warn @var array $accounts @var array $categories @var array $projects @var array $counterpartyAccounts @var string $idem @var array $lineRows @var array $refInfos @var array $suppliers @var array $mirrorMaps (party/number/solo => nama rekening internal; MirrorService::hintMaps) */  /* $t['pph_cut_rate'] = persentase Potongan PPh (kosong = tidak ada) */
 $kinds = \App\Models\Lookup::KIND_LABEL;
 $v = static fn(string $k, $d = '') => $t[$k] ?? $d;
 $fe = static fn(string $k) => isset($errors[$k]) ? '<div class="err">' . e($errors[$k]) . '</div>' : '';
@@ -116,8 +116,9 @@ $renderLine = static function (array $r, bool $first, string $auto) use ($catHtm
           <?php foreach ($partyNames as $pn): $sub = implode(' | ', $partySub[mb_strtolower($pn)] ?? []); ?><option value="<?= e($pn) ?>"<?= $sub !== '' ? ' data-sub="' . e($sub) . '"' : '' ?> <?= mb_strtolower($pn) === mb_strtolower($curParty) ? 'selected' : '' ?>><?= e($pn) ?></option><?php endforeach; ?>
         </select></div><?= $fe('counterparty') ?>
         <span class="help">Bisa dicari juga lewat nama pemilik atau nomor rekeningnya. Tidak ada di daftar? Ketik namanya lalu pilih “Tambah”. Daftar dikelola di <a href="<?= e(url('/master?tab=parties')) ?>">Master Data → Customer</a>.</span>
-        <?php /* Pihak = rekening internal (Master Data → Rekening → Pihak terkait): mutasi lawannya otomatis tercatat di rekening itu (MirrorService); teks petunjuk diisi transactions.js */ ?>
-        <div class="alert alert-info mt-1" id="mirrorHint" role="status" aria-live="polite" hidden data-map="<?= e(json_encode($mirrorMap ?? [], JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT)) ?>" style="margin-bottom:0"></div>
+        <?php /* Tujuan = rekening internal (nomor rekening / Pihak terkait / nama rekening): mutasi lawannya otomatis tercatat di rekening itu (MirrorService); teks petunjuk diisi transactions.js */
+        $mj = static fn(string $k) => e(json_encode($mirrorMaps[$k] ?? [], JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT)); ?>
+        <div class="alert alert-info mt-1" id="mirrorHint" role="status" aria-live="polite" hidden data-map="<?= $mj('party') ?>" data-nums="<?= $mj('number') ?>" data-solo="<?= $mj('solo') ?>" style="margin-bottom:0"></div>
       </div>
       <div class="field full">
         <label for="description">Uraian <span class="req">*</span></label>

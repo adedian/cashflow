@@ -99,7 +99,7 @@ $showLimit = $isEdit && ($edit['kind'] === 'facility' || $edit['credit_limit'] !
         <option value="">— tidak ada —</option>
         <?php $curPt = (int) ($isEdit ? ($edit['party_id'] ?? 0) : 0); foreach (($partyOpts ?? []) as $po): ?><option value="<?= (int) $po['id'] ?>" <?= $curPt === (int) $po['id'] ? 'selected' : '' ?>><?= e($po['name']) ?></option><?php endforeach; ?>
       </select>
-      <span class="help">Pihak (Customer) yang mewakili rekening ini. Bila di Transaksi Pihak ini dipilih, mutasi lawannya (keluar ↔ masuk) otomatis tercatat di rekening ini.</span></div>
+      <span class="help">Tidak wajib. Mutasi lawan (keluar ↔ masuk) otomatis tercatat di rekening ini bila di Transaksi nomor pada Bank / rekening pihak sama dengan Nomor rekening di sini, atau Pihaknya sama dengan nama rekening ini. Isi pilihan ini bila ada Pihak lain yang juga mewakili rekening ini.</span></div>
     <div class="field"><label for="avi">Awalan kode bukti — Mutasi Masuk</label><input class="input" id="avi" name="voucher_prefix_in" maxlength="10" placeholder="BM" autocomplete="off" value="<?= e($val('voucher_prefix_in')) ?>"></div>
     <div class="field"><label for="avo">Awalan kode bukti — Mutasi Keluar</label><input class="input" id="avo" name="voucher_prefix_out" maxlength="10" placeholder="BK" autocomplete="off" value="<?= e($val('voucher_prefix_out')) ?>"></div>
     <?php if ($isEdit): ?>

@@ -280,24 +280,30 @@
     });
   }
 
-  /* --- Pihak = rekening internal (mis. Pihak "Pinjaman Bank" = rekening BCA Loan): beri tahu bahwa mutasi lawannya otomatis tercatat di rekening itu. --- */
+  /* --- Tujuan = rekening internal (nomor pada Bank / rekening, atau Pihak): beri tahu bahwa mutasi lawannya otomatis tercatat di rekening itu. Urutan sama dengan MirrorService::accountFor. --- */
   (function () {
     var party = document.getElementById('counterparty'), acct = document.getElementById('account_id'), box = document.getElementById('mirrorHint');
     if (!party || !box) return;
-    var map = {}; try { map = JSON.parse(box.getAttribute('data-map') || '{}') || {}; } catch (e) { map = {}; }
+    var read = function (n) { try { return JSON.parse(box.getAttribute(n) || '{}') || {}; } catch (e) { return {}; } };
+    var map = read('data-map'), nums = read('data-nums'), solo = read('data-solo');
+    var bank = document.getElementById('counterparty_detail');
     var dirs = document.querySelectorAll('input[name=direction]');
     var render = function () {
-      var target = map[String(party.value || '').trim().toLowerCase()];
+      var detail = String(bank ? bank.value : '').trim(), found = detail.match(/\d(?:[\d .\-]*\d)?/g);
+      var no = found ? found[found.length - 1].replace(/\D+/g, '') : '';
+      var name = String(party.value || '').trim().toLowerCase();
+      var target = nums[no] || map[name] || (detail === '' ? solo[name] : '');
       var from = acct && acct.selectedIndex >= 0 ? acct.options[acct.selectedIndex].text : '';
       // Pihak = rekening yang sedang dipakai: tidak ada mutasi lawan
       if (!target || (acct && acct.value && from.trim() === target)) { box.hidden = true; box.textContent = ''; return; }
       var d = document.querySelector('input[name=direction]:checked');
       var what = d && d.value === 'in' ? 'keluar' : (d ? 'masuk' : 'berlawanan');
       box.hidden = false;
-      box.textContent = 'Pihak ini adalah rekening ' + target + '. Saat disimpan, mutasi ' + what + ' otomatis tercatat di ' + target
+      box.textContent = 'Tujuannya rekening sendiri: ' + target + '. Saat disimpan, mutasi ' + what + ' otomatis tercatat di ' + target
         + (from && acct.value ? ' (lawan dari ' + from + ')' : '') + ' — tidak perlu diinput manual di sana.';
     };
     party.addEventListener('change', render);
+    if (bank) bank.addEventListener('change', render);
     if (acct) acct.addEventListener('change', render);
     Array.prototype.forEach.call(dirs, function (r) { r.addEventListener('change', render); });
     render();
