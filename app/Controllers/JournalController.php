@@ -16,8 +16,9 @@ use App\Services\Version;
 use RuntimeException;
 
 /**
- * Menu Jurnal: Jurnal Umum (otomatis dari Transaksi/Kas Kecil + manual), Buku Besar, Neraca Saldo, Daftar Akun (pemetaan; Super Admin).
- * Hak akses: journal.view / journal.create / journal.edit / journal.delete (jurnal manual); Daftar Akun & pemetaan khusus Super Admin.
+ * Menu Jurnal: Jurnal Umum (otomatis dari Transaksi/Kas Kecil + manual), Buku Besar, Neraca Saldo, Daftar Akun, Belum Dipetakan.
+ * Hak akses: journal.view / journal.create / journal.edit / journal.delete (jurnal manual). Daftar Akun & Belum Dipetakan dapat dilihat
+ * dengan journal.view; menambah/mengubah akun dan memetakan khusus Super Admin.
  */
 final class JournalController extends Controller
 {
@@ -28,10 +29,8 @@ final class JournalController extends Controller
 
     private function tabs(string $active): array
     {
-        $t = [['k' => 'index', 'l' => 'Jurnal Umum', 'h' => '/journal'], ['k' => 'ledger', 'l' => 'Buku Besar', 'h' => '/journal/ledger'], ['k' => 'trial', 'l' => 'Neraca Saldo', 'h' => '/journal/trial']];
-        if ($this->isAdmin()) {
-            $t[] = ['k' => 'accounts', 'l' => 'Daftar Akun', 'h' => '/journal/accounts'];
-        }
+        $t = [['k' => 'index', 'l' => 'Jurnal Umum', 'h' => '/journal'], ['k' => 'ledger', 'l' => 'Buku Besar', 'h' => '/journal/ledger'], ['k' => 'trial', 'l' => 'Neraca Saldo', 'h' => '/journal/trial'],
+            ['k' => 'accounts', 'l' => 'Daftar Akun', 'h' => '/journal/accounts'], ['k' => 'unmapped', 'l' => 'Belum Dipetakan', 'h' => '/journal/unmapped']];
         return array_map(static fn($x) => ['href' => url($x['h']), 'label' => $x['l'], 'active' => $x['k'] === $active], $t);
     }
 
@@ -57,7 +56,9 @@ final class JournalController extends Controller
         $src = $this->req->str('src');
         $src = isset(JournalService::SRC_LABEL[$src]) ? $src : '';
         $q = mb_strtolower(mb_substr($this->req->str('q'), 0, 100));
-        $all = JournalService::entries($to);
+        $built = JournalService::build($to);
+        $all = $built['entries'];
+        $pending = array_filter($built['pending'], static fn($p) => $p['date'] >= $from);
         $rows = [];
         $coa = JournalService::coa();
         foreach ($all as $e) {
@@ -67,7 +68,7 @@ final class JournalController extends Controller
             if ($q !== '') {
                 $hay = mb_strtolower($e['desc'] . ' ' . $e['code']);
                 foreach ($e['lines'] as $l) {
-                    $hay .= ' ' . mb_strtolower(($coa[$l['coa']]['code'] ?? '') . ' ' . ($coa[$l['coa']]['name'] ?? '') . ' ' . ($l['memo'] ?? ''));
+                    $hay .= ' ' . mb_strtolower(($coa[$l['coa']]['code'] ?? '') . ' ' . ($coa[$l['coa']]['name'] ?? '') . ' ' . ($l['memo'] ?? '') . ' ' . ($l['code'] ?? ''));
                 }
                 if (mb_strpos($hay, $q) === false) {
                     continue;
@@ -87,7 +88,7 @@ final class JournalController extends Controller
         Page::set(['title' => 'Jurnal', 'subtitle' => 'Jurnal umum otomatis dari Transaksi & Kas Kecil, ditambah jurnal manual', 'tabs' => $this->tabs('index'), 'actions' => $actions]);
         return $this->view('journal/index', [
             'rows' => $rows, 'from' => $from, 'to' => $to, 'lock' => $lock, 'src' => $src, 'q' => $q === '' ? '' : $this->req->str('q'),
-            'coa' => $coa, 'debit' => $td, 'credit' => $tc, 'unmapped' => JournalService::unmappedCount($rows), 'isAdmin' => $this->isAdmin(),
+            'coa' => $coa, 'debit' => $td, 'credit' => $tc, 'pending' => JournalService::pendingSum($pending),
         ]);
     }
 
@@ -330,29 +331,80 @@ final class JournalController extends Controller
         return $this->redirect('/journal/' . (int) $id);
     }
 
-    /* ---------------- Daftar Akun & pemetaan (Super Admin) ---------------- */
+    /* ---------------- Daftar Akun (lihat: journal.view; ubah & petakan: Super Admin) ---------------- */
     public function accounts(): Response
     {
-        $coa = Db::all(
+        [, $to, $lock] = $this->period();
+        $asOf = $lock ? $to : date('Y-m-d');
+        $all = Db::all(
             'SELECT c.*, (SELECT COUNT(*) FROM accounts a WHERE a.coa_id = c.id) AS n_acc, (SELECT COUNT(*) FROM categories k WHERE k.coa_id = c.id) AS n_cat,
                     (SELECT COUNT(*) FROM journal_lines l WHERE l.coa_id = c.id) AS n_lines
              FROM coa_accounts c ORDER BY c.code'
         );
+        $type = $this->req->str('kelompok');
+        $type = isset(JournalService::TYPES[$type]) ? $type : '';
+        $q = mb_strtolower(mb_substr($this->req->str('q'), 0, 100));
         $edit = null;
-        $eid = $this->req->int('edit');
-        foreach ($coa as $r) {
+        $eid = $this->isAdmin() ? $this->req->int('edit') : 0;
+        foreach ($all as $r) {
             if ((int) $r['id'] === $eid) {
                 $edit = $r;
             }
         }
-        $unmappedAcc = (int) Db::val('SELECT COUNT(*) FROM accounts WHERE coa_id IS NULL');
-        $unmappedCat = (int) Db::val('SELECT COUNT(*) FROM categories WHERE coa_id IS NULL');
-        Page::set(['title' => 'Jurnal', 'subtitle' => 'Daftar akun dan pemetaan rekening & kategori ke akun jurnal', 'tabs' => $this->tabs('accounts'), 'scripts' => ['journal.js']]);
+        $rows = array_values(array_filter($all, static fn($r) => ($type === '' || $r['type'] === $type)
+            && ($q === '' || mb_strpos(mb_strtolower($r['code'] . ' ' . $r['name'] . ' ' . $r['subgroup']), $q) !== false)));
+        Page::set(['title' => 'Jurnal', 'subtitle' => 'Daftar akun beserta saldo akhirnya', 'tabs' => $this->tabs('accounts'), 'scripts' => ['journal.js']]);
         return $this->view('journal/accounts', [
-            'coa' => $coa, 'edit' => $edit, 'types' => JournalService::TYPES,
-            'accounts' => Db::all('SELECT id, code, name, coa_id, is_active FROM accounts ORDER BY sort_order, id'),
-            'categories' => Db::all("SELECT id, name, kind, coa_id, is_active FROM categories ORDER BY FIELD(kind,'pendapatan','biaya','pajak','pembiayaan','transfer','lainnya'), name"),
-            'kinds' => \App\Models\Lookup::KIND_LABEL, 'unmappedAcc' => $unmappedAcc, 'unmappedCat' => $unmappedCat,
+            'coa' => JournalService::coa(), 'rows' => $rows, 'edit' => $edit, 'types' => JournalService::TYPES, 'type' => $type, 'q' => $q === '' ? '' : $this->req->str('q'),
+            'balances' => JournalService::balances($asOf), 'asOf' => $asOf, 'isAdmin' => $this->isAdmin(),
+            'subgroups' => array_values(array_unique(array_filter(array_column($all, 'subgroup')))),
+            'accounts' => $this->isAdmin() ? Db::all('SELECT id, code, name, coa_id, is_active FROM accounts ORDER BY sort_order, id') : [],
+            'categories' => $this->isAdmin() ? Db::all("SELECT id, name, kind, coa_id, is_active FROM categories ORDER BY FIELD(kind,'pendapatan','biaya','pajak','pembiayaan','transfer','lainnya'), name") : [],
+            'kinds' => \App\Models\Lookup::KIND_LABEL,
+            'unmappedAcc' => (int) Db::val('SELECT COUNT(*) FROM accounts WHERE coa_id IS NULL'), 'unmappedCat' => (int) Db::val('SELECT COUNT(*) FROM categories WHERE coa_id IS NULL'),
+        ]);
+    }
+
+    /* ---------------- Belum Dipetakan ---------------- */
+    public function unmapped(): Response
+    {
+        [$from, $to, $lock] = $this->period();
+        // antrean berlaku untuk semua tanggal; Tutup bulan membatasinya ke periode terkunci
+        $pending = $lock ? JournalService::pending($from, $to) : JournalService::pending();
+        $groups = [];
+        foreach ($pending as $p) {
+            $net = [];   // per catatan: potongan (baris minus) mengurangi nilai kelompoknya, bukan jadi arus tersendiri
+            foreach ($p['missing'] as $m) {
+                $k = $m['t'] . ':' . $m['id'];
+                $groups[$k] ??= ['t' => $m['t'], 'id' => $m['id'], 'name' => $m['name'], 'n' => 0, 'in' => '0.00', 'out' => '0.00'];
+                $net[$k] = bcadd($net[$k] ?? '0.00', bcsub($m['in'], $m['out'], 2), 2);
+            }
+            foreach ($net as $k => $v) {
+                $side = bccomp($v, '0', 2) >= 0 ? 'in' : 'out';
+                $groups[$k]['n']++;
+                $groups[$k][$side] = bcadd($groups[$k][$side], ltrim($v, '-'), 2);
+            }
+        }
+        uasort($groups, static fn($a, $b) => [$a['t'], $b['n']] <=> [$b['t'], $a['n']]);
+        $only = $this->req->str('only');
+        $only = isset($groups[$only]) ? $only : '';
+        $list = $only === '' ? $pending : array_values(array_filter($pending, static function ($p) use ($only) {
+            foreach ($p['missing'] as $m) {
+                if ($m['t'] . ':' . $m['id'] === $only) {
+                    return true;
+                }
+            }
+            return false;
+        }));
+        $list = array_reverse($list);   // terbaru di atas
+        $per = 50;
+        $pages = max(1, (int) ceil(count($list) / $per));
+        $page = min($pages, max(1, $this->req->int('page')));
+        $coa = JournalService::coa();
+        Page::set(['title' => 'Jurnal', 'subtitle' => 'Catatan yang belum dijurnal karena rekening atau kategorinya belum punya akun', 'tabs' => $this->tabs('unmapped')]);
+        return $this->view('journal/unmapped', [
+            'sum' => JournalService::pendingSum($pending), 'groups' => $groups, 'rows' => array_slice($list, ($page - 1) * $per, $per), 'total' => count($list),
+            'only' => $only, 'page' => $page, 'pages' => $pages, 'coa' => $coa, 'isAdmin' => $this->isAdmin(), 'lock' => $lock,
         ]);
     }
 
@@ -360,40 +412,49 @@ final class JournalController extends Controller
     {
         $name = mb_substr(trim($this->req->str('name')), 0, 160);
         $type = $this->req->str('type');
-        $code = mb_substr(trim($this->req->str('code')), 0, 20);
+        $code = trim($this->req->str('code'));
+        $sub = mb_substr(trim($this->req->str('subgroup')), 0, 60);
+        $nb = $this->req->str('normal_balance');
+        $back = '/journal/accounts' . ($id !== '' ? '?edit=' . (int) $id : '');
         if ($name === '' || !isset(JournalService::TYPES[$type])) {
-            $this->flash('error', 'Nama akun wajib diisi dan jenisnya harus valid.');
-            return $this->redirect('/journal/accounts' . ($id !== '' ? '?edit=' . (int) $id : ''));
+            $this->flash('error', 'Nama akun wajib diisi dan kelompoknya harus valid.');
+            return $this->redirect($back);
+        }
+        if (!in_array($nb, ['D', 'K'], true)) {
+            $nb = in_array($type, ['asset', 'expense'], true) ? 'D' : 'K';
         }
         $active = $this->req->bool('is_active') ? 1 : 0;
         try {
-            Db::tx(function () use ($id, $name, $type, $code, $active) {
+            Db::tx(function () use ($id, $name, $type, $code, $sub, $nb, $active) {
+                $new = ['name' => $name, 'type' => $type, 'subgroup' => $sub !== '' ? $sub : null, 'normal_balance' => $nb];
                 if ($id === '') {
-                    if ($code === '' || !preg_match('/^[0-9A-Za-z.\-]{1,20}$/', $code)) {
-                        throw new RuntimeException('Kode akun wajib diisi (huruf, angka, titik, atau strip).');
+                    if (!preg_match('/^\d{6}$/', $code)) {
+                        throw new RuntimeException('Kode akun wajib 6 angka (mis. 516100).');
                     }
                     if (Db::val('SELECT id FROM coa_accounts WHERE code = ?', [$code])) {
                         throw new RuntimeException('Kode akun sudah dipakai.');
                     }
-                    $new = Db::insert('coa_accounts', ['code' => $code, 'name' => $name, 'type' => $type]);
-                    Audit::log('coa_create', 'coa', (string) $new, "Tambah akun $code $name", null, ['code' => $code, 'name' => $name, 'type' => $type]);
+                    $nid = Db::insert('coa_accounts', ['code' => $code] + $new);
+                    Audit::log('coa_create', 'coa', (string) $nid, "Tambah akun $code $name", null, ['code' => $code] + $new);
                 } else {
                     $old = Db::one('SELECT * FROM coa_accounts WHERE id = ?', [(int) $id]);
                     if (!$old) {
                         throw new HttpException('Akun tidak ditemukan.', 404);
                     }
                     if ((int) $old['is_system'] === 1) {
-                        $active = 1;   // akun sistem tidak boleh dinonaktifkan; jenis tetap
-                        $type = $old['type'];
+                        $active = 1;   // akun sistem tidak boleh dinonaktifkan; kelompok & saldo normal tetap
+                        $new['type'] = $old['type'];
+                        $new['normal_balance'] = $old['normal_balance'];
                     }
-                    Db::update('coa_accounts', (int) $id, ['name' => $name, 'type' => $type, 'is_active' => $active]);
-                    Audit::log('coa_update', 'coa', $id, "Ubah akun {$old['code']} $name", ['name' => $old['name'], 'type' => $old['type'], 'is_active' => $old['is_active']], ['name' => $name, 'type' => $type, 'is_active' => $active]);
+                    Db::update('coa_accounts', (int) $id, $new + ['is_active' => $active]);
+                    Audit::log('coa_update', 'coa', $id, "Ubah akun {$old['code']} $name",
+                        ['name' => $old['name'], 'type' => $old['type'], 'subgroup' => $old['subgroup'], 'normal_balance' => $old['normal_balance'], 'is_active' => $old['is_active']], $new + ['is_active' => $active]);
                 }
                 Version::bump('master');
             });
         } catch (RuntimeException $e) {
             $this->flash('error', $this->safeMessage($e));
-            return $this->redirect('/journal/accounts' . ($id !== '' ? '?edit=' . (int) $id : ''));
+            return $this->redirect($back);
         }
         JournalService::flush();
         $this->flash('success', 'Akun tersimpan.');
@@ -419,6 +480,11 @@ final class JournalController extends Controller
         JournalService::flush();
         $this->flash('success', 'Akun dihapus.');
         return $this->redirect('/journal/accounts');
+    }
+
+    private function backTo(): string
+    {
+        return $this->req->str('back') === 'unmapped' ? '/journal/unmapped' : '/journal/accounts';
     }
 
     /** Simpan pemetaan rekening → akun dan kategori → akun lawan. */
@@ -452,14 +518,14 @@ final class JournalController extends Controller
             }
         });
         $this->flash('success', $n ? "Pemetaan tersimpan ($n perubahan)." : 'Tidak ada perubahan pemetaan.');
-        return $this->redirect('/journal/accounts');
+        return $this->redirect($this->backTo());
     }
 
     public function applyDefaults(): Response
     {
         $r = JournalService::applyDefaults();
         Version::bump('transactions');
-        $this->flash('success', "Pemetaan bawaan diterapkan: {$r['categories']} kategori, {$r['accounts']} rekening (pemetaan yang sudah diisi tidak diubah).");
-        return $this->redirect('/journal/accounts');
+        $this->flash('success', "Pemetaan bawaan diterapkan: {$r['categories']} kategori, {$r['accounts']} rekening. {$r['skipped']} kategori belum jelas akunnya dan dibiarkan kosong.");
+        return $this->redirect($this->backTo());
     }
 }

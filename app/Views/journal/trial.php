@@ -12,13 +12,13 @@ $m = static fn($v) => bccomp((string) $v, '0', 2) === 0 ? '' : money($v, false);
   <?php if ($lock): ?><p class="help mb-0 mt-1">Tutup bulan aktif: periode dikunci ke bulan berjalan.</p><?php endif; ?>
 </section>
 
-<?php if ($t['unmapped']): ?><div class="alert alert-warn mt-2">Ada jurnal yang jatuh ke akun sementara <b>9-9999 Belum Dipetakan</b>. Lengkapi pemetaan rekening &amp; kategori di tab Daftar Akun (Super Admin).</div><?php endif; ?>
-<div class="alert <?= $t['balanced'] ? 'alert-ok' : 'alert-danger' ?> mt-2"><?= $t['balanced'] ? 'Neraca saldo seimbang: total debit = total kredit.' : 'Neraca saldo TIDAK seimbang — periksa jurnal manual / pemetaan akun.' ?></div>
+<?php $pending = $t['pending']; require __DIR__ . '/_pending.php'; ?>
+<div class="alert <?= $t['balanced'] ? 'alert-ok' : 'alert-danger' ?> mt-2"><?= $t['balanced'] ? 'Neraca saldo seimbang: total debit = total kredit.' : 'Neraca saldo TIDAK seimbang: selisih ' . money(ltrim(bcsub($t['sum']['ed'], $t['sum']['ec'], 2), '-')) . '. Periksa jurnal manual.' ?></div>
 
 <section class="card card-flush mt-2">
   <div class="table-wrap"><table class="tbl">
     <thead>
-      <tr><th rowspan="2">Akun</th><th rowspan="2">Jenis</th><th class="r" colspan="2">Saldo awal</th><th class="r" colspan="2">Mutasi periode</th><th class="r" colspan="2">Saldo akhir</th></tr>
+      <tr><th rowspan="2">Akun</th><th rowspan="2">Kelompok</th><th class="r" colspan="2">Saldo awal</th><th class="r" colspan="2">Mutasi periode</th><th class="r" colspan="2">Saldo akhir</th></tr>
       <tr><th class="r">Debit</th><th class="r">Kredit</th><th class="r">Debit</th><th class="r">Kredit</th><th class="r">Debit</th><th class="r">Kredit</th></tr>
     </thead>
     <tbody>

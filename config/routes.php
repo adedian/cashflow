@@ -83,11 +83,12 @@ return [
     ['POST', '/petty-cash/{id}/void',        'PettyCashController@void',        'perm:petty_cash.delete'],
     ['POST', '/petty-cash/{id}/restore',     'PettyCashController@restore',     'perm:petty_cash.delete'],
 
-    // --- jurnal: umum (otomatis + manual), buku besar, neraca saldo; daftar akun & pemetaan (Super Admin) ---
+    // --- jurnal: umum (otomatis + manual), buku besar, neraca saldo, daftar akun, belum dipetakan; ubah akun & pemetaan khusus Super Admin ---
     ['GET',  '/journal',                     'JournalController@index',         'perm:journal.view'],
     ['GET',  '/journal/ledger',              'JournalController@ledger',        'perm:journal.view'],
     ['GET',  '/journal/trial',               'JournalController@trial',         'perm:journal.view'],
-    ['GET',  '/journal/accounts',            'JournalController@accounts',      'admin'],
+    ['GET',  '/journal/accounts',            'JournalController@accounts',      'perm:journal.view'],
+    ['GET',  '/journal/unmapped',            'JournalController@unmapped',      'perm:journal.view'],
     ['POST', '/journal/accounts',            'JournalController@saveCoa',       'admin'],
     ['POST', '/journal/accounts/{id}',       'JournalController@saveCoa',       'admin'],
     ['POST', '/journal/accounts/{id}/delete', 'JournalController@deleteCoa',    'admin'],

@@ -16,9 +16,9 @@ $srcLabel = \App\Services\JournalService::SRC_LABEL;
   <?php if ($lock): ?><p class="help mb-0 mt-1">Tutup bulan aktif: periode dikunci ke bulan berjalan.</p><?php endif; ?>
 </section>
 
-<?php if ($led): $c = $led['coa']; ?>
+<?php if ($led): $c = $led['coa']; $pending = $led['pending']; require __DIR__ . '/_pending.php'; ?>
 <section class="card card-flush mt-2">
-  <div class="card-head"><div><h2><?= e($c['code'] . ' — ' . $c['name']) ?></h2><span class="muted" style="font-size:12.5px"><?= e($types[$c['type']] ?? $c['type']) ?> · saldo normal <?= \App\Services\JournalService::normalDebit($c['type']) ? 'debit' : 'kredit' ?></span></div></div>
+  <div class="card-head"><div><h2><?= e($c['code'] . ' — ' . $c['name']) ?></h2><span class="muted" style="font-size:12.5px"><?= e($types[$c['type']] ?? $c['type']) ?> · saldo normal <?= \App\Services\JournalService::normalDebit($c) ? 'debit' : 'kredit' ?></span></div></div>
   <div class="table-wrap"><table class="tbl">
     <thead><tr><th>Tanggal</th><th>Bukti</th><th>Sumber</th><th>Keterangan</th><th class="r">Debit</th><th class="r">Kredit</th><th class="r">Saldo</th></tr></thead>
     <tbody>

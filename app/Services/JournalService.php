@@ -12,19 +12,40 @@ use App\Models\Setting;
  *    sehingga ubah/batal/pulihkan transaksi selalu konsisten dengan jurnalnya.
  *  - Jurnal MANUAL disimpan di journal_entries/journal_lines (penyesuaian; debit harus sama dengan kredit).
  * Aturan jurnal transaksi: Mutasi Masuk → Debit akun rekening / Kredit akun kategori; Mutasi Keluar → Debit akun kategori / Kredit akun rekening.
- * Akun rekening = accounts.coa_id, akun kategori = categories.coa_id; yang belum dipetakan jatuh ke akun sementara 9-9999 "Belum Dipetakan"
- * (jurnal tetap seimbang, ditandai agar dilengkapi di Daftar Akun). Isi ulang Kas Kecil dijurnal lewat transaksi bank berkategori "Isi Kas Kecil"
- * yang dipetakan ke akun Kas Kecil, jadi tidak dijurnal dua kali.
+ * Transfer otomatis antar rekening internal = SATU jurnal (Debit rekening penerima / Kredit rekening sumber), apa pun kategori asalnya.
+ * Akun rekening = accounts.coa_id, akun kategori = categories.coa_id. Bila salah satunya belum ada, catatan itu TIDAK dijurnal dan masuk
+ * antrean "Belum Dipetakan" (tidak ada akun tebakan / akun sementara). Isi ulang Kas Kecil dijurnal lewat transaksi bank berkategori
+ * "Isi Kas Kecil" yang dipetakan ke akun Kas Kecil, jadi tidak dijurnal dua kali.
  */
 final class JournalService
 {
-    public const SUSPENSE = '9-9999';
-    public const PETTY = '1-1100';
-    public const OPENING = '3-9000';
+    public const PETTY = '112000';
+    public const TRANSIT = '119900';
+    public const OPENING = '390000';
 
-    public const TYPES = ['asset' => 'Aset', 'liability' => 'Kewajiban', 'equity' => 'Ekuitas', 'revenue' => 'Pendapatan', 'expense' => 'Beban'];
-    /** Pemetaan bawaan jenis kategori → kode akun lawan. */
-    public const KIND_DEFAULT = ['pendapatan' => '4-1000', 'biaya' => '6-1000', 'pajak' => '6-2000', 'pembiayaan' => '2-2000', 'transfer' => '1-9000', 'lainnya' => '6-9000'];
+    public const TYPES = ['asset' => 'Aset', 'liability' => 'Liabilitas', 'equity' => 'Ekuitas', 'revenue' => 'Pendapatan', 'expense' => 'Beban'];
+    /** Akun bawaan sistem: kode => [nama, kelompok, jenis akun, saldo normal]. Dibuat ulang bila hilang. */
+    private const SYSTEM = [
+        self::PETTY => ['Kas Kecil', 'asset', 'Kas & Bank', 'D'],
+        self::TRANSIT => ['Transit Antar Rekening', 'asset', 'Kas & Bank', 'D'],
+        self::OPENING => ['Saldo Awal', 'equity', 'Saldo Awal', 'K'],
+    ];
+    /**
+     * Pemetaan bawaan kategori → kode akun, HANYA untuk kategori yang akunnya jelas dari namanya (huruf kecil).
+     * Kategori lain sengaja tidak dipetakan: menunggu keputusan accounting (antrean "Belum Dipetakan").
+     */
+    public const NAME_DEFAULT = [
+        'penerimaan proyek' => '410000', 'penerimaan penjualan lampu' => '420000', 'pendapatan bunga' => '611000', 'pendapatan lain-lain' => '616000',
+        'diskon proyek' => '460000', 'biaya gaji project' => '523000', 'fee proyek' => '512300', 'biaya komisi' => '512100', 'biaya gaji staff' => '531000',
+        'biaya pelatihan' => '531700', 'biaya internet' => '533300', 'biaya telpon' => '533300', 'biaya langganan' => '533300',
+        'biaya pemanfaatan kendaraan' => '534000', 'biaya sewa kendaraan' => '534100', 'biaya kirim' => '538000', 'biaya asosiasi' => '539000',
+        'biaya iuran kantor' => '539000', 'biaya perijinan' => '539000', 'biaya konsultan' => '539100', 'biaya pemeliharaan gedung' => '551000',
+        'biaya pemeliharaan inventaris kantor' => '552000', 'biaya pemeliharaan kendaraan' => '554000', 'biaya asuransi kendaraan' => '555000',
+        'biaya lain-lain' => '580000', 'biaya admin bank' => '621000', 'biaya transfer' => '623000', 'biaya bunga bank' => '625000',
+        'pajak bunga bank' => '624000', 'pajak pbb' => '571000', 'pindah dana' => self::TRANSIT, 'transfer antar rekening' => self::TRANSIT,
+        'kas kecil' => self::PETTY, 'bon sementara' => '114400', 'piutang karyawan' => '114300', 'uang muka' => '117200',
+        'pembayaran hutang usaha' => '211000',
+    ];
     public const SRC_LABEL = ['transaksi' => 'Transaksi', 'kaskecil' => 'Kas Kecil', 'saldo' => 'Saldo awal', 'manual' => 'Manual'];
 
     private static ?array $coa = null;
@@ -46,24 +67,30 @@ final class JournalService
         return self::$coa;
     }
 
-    public static function idByCode(string $code): int
+    public static function findByCode(string $code): ?int
     {
         foreach (self::coa() as $id => $r) {
             if ($r['code'] === $code) {
                 return $id;
             }
         }
-        // akun bawaan hilang (mis. terhapus manual): buat ulang agar jurnal tidak pecah
-        $name = ['1-1100' => 'Kas Kecil', '3-9000' => 'Saldo Awal', '9-9999' => 'Belum Dipetakan (akun sementara)'][$code] ?? $code;
-        $type = $code === '3-9000' ? 'equity' : 'asset';
-        $id = Db::insert('coa_accounts', ['code' => $code, 'name' => $name, 'type' => $type, 'is_system' => 1]);
-        self::flush();
-        return $id;
+        return null;
     }
 
-    public static function suspenseId(): int
+    /** ID akun bawaan sistem; dibuat ulang bila hilang (mis. terhapus manual) agar jurnal tidak pecah. */
+    public static function idByCode(string $code): int
     {
-        return self::idByCode(self::SUSPENSE);
+        $id = self::findByCode($code);
+        if ($id !== null) {
+            return $id;
+        }
+        if (!isset(self::SYSTEM[$code])) {
+            throw new \RuntimeException('Akun ' . $code . ' tidak ditemukan.');
+        }
+        [$name, $type, $sub, $nb] = self::SYSTEM[$code];
+        $id = Db::insert('coa_accounts', ['code' => $code, 'name' => $name, 'type' => $type, 'subgroup' => $sub, 'normal_balance' => $nb, 'is_system' => 1]);
+        self::flush();
+        return $id;
     }
 
     public static function pettyId(): int
@@ -77,15 +104,16 @@ final class JournalService
         return self::idByCode(self::OPENING);
     }
 
-    /** Saldo normal akun: true = debit (aset, beban), false = kredit. */
-    public static function normalDebit(string $type): bool
+    /** Saldo normal akun: true = debit, false = kredit (disimpan per akun karena akun kontra berbeda dari kelompoknya). */
+    public static function normalDebit(array $coa): bool
     {
-        return in_array($type, ['asset', 'expense'], true);
+        return ($coa['normal_balance'] ?? 'D') === 'D';
     }
 
+    /** coa = 0 berarti belum dipetakan (catatannya tidak akan dijurnal). */
     private static function line(int $coa, string $d, string $c, ?string $memo = null): array
     {
-        return ['coa' => $coa, 'd' => $d, 'c' => $c, 'memo' => $memo, 'unmapped' => $coa === self::suspenseId()];
+        return ['coa' => $coa, 'd' => $d, 'c' => $c, 'memo' => $memo, 'code' => null, 'missing' => null];
     }
 
     /** Baris jurnal untuk nominal bertanda $a di sisi $side ('d'|'c'); nominal negatif membalik sisinya. */
@@ -103,21 +131,82 @@ final class JournalService
      */
     public static function entries(?string $to = null): array
     {
-        $sus = self::suspenseId();
+        return self::build($to)['entries'];
+    }
+
+    /**
+     * Catatan yang BELUM dijurnal karena rekening / kategorinya belum punya akun.
+     * @return array<int,array{date:string,code:?string,desc:string,src:string,ref:?string,id:int,in:string,out:string,missing:array}>
+     */
+    public static function pending(?string $from = null, ?string $to = null): array
+    {
+        $rows = self::build($to)['pending'];
+        return $from === null ? $rows : array_values(array_filter($rows, static fn($p) => $p['date'] >= $from));
+    }
+
+    /** @return array{n:int,in:string,out:string} */
+    public static function pendingSum(array $pending): array
+    {
+        $in = '0.00';
+        $out = '0.00';
+        foreach ($pending as $p) {
+            $in = bcadd($in, $p['in'], 2);
+            $out = bcadd($out, $p['out'], 2);
+        }
+        return ['n' => count($pending), 'in' => $in, 'out' => $out];
+    }
+
+    /** @return array{entries:array,pending:array} */
+    public static function build(?string $to = null): array
+    {
+        $coa = self::coa();
         $out = [];
-        $accCoa = [];
-        foreach (Db::all('SELECT id, name, coa_id, opening_balance, opening_date, balance_mode FROM accounts') as $a) {
-            $accCoa[(int) $a['id']] = ($a['coa_id'] !== null && isset(self::coa()[(int) $a['coa_id']])) ? (int) $a['coa_id'] : $sus;
-            if (bccomp((string) $a['opening_balance'], '0', 2) !== 0 && ($to === null || $a['opening_date'] <= $to)) {
-                $amt = (string) $a['opening_balance'];
-                $bank = $accCoa[(int) $a['id']];
-                $eq = self::openingId();
-                // aset: Debit rekening / Kredit saldo awal; pinjaman (kredit − debit): Debit saldo awal / Kredit rekening
-                $lines = $a['balance_mode'] === 'asset'
-                    ? [self::signed($bank, 'd', $amt), self::signed($eq, 'c', $amt)]
-                    : [self::signed($eq, 'd', $amt), self::signed($bank, 'c', $amt)];
-                $out[] = ['key' => 'O' . $a['id'], 'date' => $a['opening_date'], 'code' => null, 'desc' => 'Saldo awal ' . $a['name'], 'src' => 'saldo', 'ref' => null, 'id' => (int) $a['id'], 'lines' => $lines];
+        $pending = [];
+        // catatan lengkap masuk jurnal; yang ada barisnya tanpa akun masuk antrean (utuh, tidak pernah dijurnal separuh)
+        $add = static function (array $entry, string $in, string $outAmt) use (&$out, &$pending): void {
+            $missing = [];
+            foreach ($entry['lines'] as $l) {
+                if ($l['coa'] === 0 && $l['missing'] !== null) {
+                    // baris rekening: debit = uang masuk; baris lawan (kategori): kredit = uang masuk
+                    $acc = $l['missing']['t'] === 'acc';
+                    $missing[] = $l['missing'] + ['in' => $acc ? $l['d'] : $l['c'], 'out' => $acc ? $l['c'] : $l['d']];
+                }
             }
+            if (!$missing) {
+                $out[] = $entry;
+                return;
+            }
+            unset($entry['lines']);
+            $pending[] = $entry + ['in' => $in, 'out' => $outAmt, 'missing' => $missing];
+        };
+        $accCoa = [];
+        $accName = [];
+        foreach (Db::all('SELECT id, name, coa_id, opening_balance, opening_date, balance_mode FROM accounts') as $a) {
+            $accCoa[(int) $a['id']] = ($a['coa_id'] !== null && isset($coa[(int) $a['coa_id']])) ? (int) $a['coa_id'] : 0;
+            $accName[(int) $a['id']] = (string) $a['name'];
+        }
+        $bankLine = static function (int $accId, string $d, string $c, ?string $memo = null) use (&$accCoa, &$accName): array {
+            $l = self::line($accCoa[$accId] ?? 0, $d, $c, $memo);
+            if ($l['coa'] === 0) {
+                $l['missing'] = ['t' => 'acc', 'id' => $accId, 'name' => $accName[$accId] ?? '?'];
+            }
+            return $l;
+        };
+
+        foreach (Db::all('SELECT id, name, opening_balance, opening_date, balance_mode FROM accounts') as $a) {
+            if (bccomp((string) $a['opening_balance'], '0', 2) === 0 || ($to !== null && $a['opening_date'] > $to)) {
+                continue;
+            }
+            $amt = (string) $a['opening_balance'];
+            $eq = self::openingId();
+            // aset: Debit rekening / Kredit saldo awal; pinjaman (kredit − debit): Debit saldo awal / Kredit rekening
+            $asset = $a['balance_mode'] === 'asset';
+            $bl = self::signed($accCoa[(int) $a['id']], $asset ? 'd' : 'c', $amt);
+            if ($bl['coa'] === 0) {
+                $bl['missing'] = ['t' => 'acc', 'id' => (int) $a['id'], 'name' => (string) $a['name']];
+            }
+            $add(['key' => 'O' . $a['id'], 'date' => $a['opening_date'], 'code' => null, 'desc' => 'Saldo awal ' . $a['name'], 'src' => 'saldo', 'ref' => null, 'id' => (int) $a['id'],
+                'lines' => $asset ? [$bl, self::signed($eq, 'c', $amt)] : [self::signed($eq, 'd', $amt), $bl]], '0.00', '0.00');   // saldo awal bukan arus masuk/keluar
         }
         // saldo awal Kas Kecil
         $po = (string) Setting::get('petty_opening_balance', '0');
@@ -127,10 +216,20 @@ final class JournalService
                 'lines' => [self::signed(self::pettyId(), 'd', $po), self::signed(self::openingId(), 'c', $po)]];
         }
         $catCoa = [];
-        foreach (Db::all('SELECT id, coa_id FROM categories') as $c) {
-            $catCoa[(int) $c['id']] = ($c['coa_id'] !== null && isset(self::coa()[(int) $c['coa_id']])) ? (int) $c['coa_id'] : $sus;
+        $catName = [];
+        foreach (Db::all('SELECT id, name, coa_id FROM categories') as $c) {
+            $catCoa[(int) $c['id']] = ($c['coa_id'] !== null && isset($coa[(int) $c['coa_id']])) ? (int) $c['coa_id'] : 0;
+            $catName[(int) $c['id']] = (string) $c['name'];
         }
-        $cat = static fn($id) => $id !== null && isset($catCoa[(int) $id]) ? $catCoa[(int) $id] : $sus;
+        // baris lawan menurut kategori; sisi ('d'|'c') dan nominal bertanda seperti signed()
+        $catLine = static function ($catId, string $side, string $amt, ?string $memo = null) use (&$catCoa, &$catName): array {
+            $id = $catId !== null ? (int) $catId : 0;
+            $l = self::signed($catCoa[$id] ?? 0, $side, $amt, $memo);
+            if ($l['coa'] === 0) {
+                $l['missing'] = ['t' => 'cat', 'id' => isset($catName[$id]) ? $id : 0, 'name' => $catName[$id] ?? 'Tanpa kategori'];
+            }
+            return $l;
+        };
 
         // Transaksi bank (tidak termasuk yang dibatalkan)
         $w = $to !== null ? ' AND t.tx_date <= ?' : '';
@@ -139,43 +238,72 @@ final class JournalService
         foreach (Db::all('SELECT i.transaction_id, i.description, i.category_id, i.amount FROM transaction_items i JOIN transactions t ON t.id = i.transaction_id WHERE t.voided_at IS NULL' . $w . ' ORDER BY i.transaction_id, i.line_no', $p) as $i) {
             $items[(int) $i['transaction_id']][] = $i;
         }
-        foreach (Db::all('SELECT t.id, t.tx_date, t.voucher_code, t.description, t.debit, t.credit, t.account_id, t.category_id FROM transactions t WHERE t.voided_at IS NULL' . $w . ' ORDER BY t.tx_date, t.id', $p) as $t) {
-            $bank = $accCoa[(int) $t['account_id']] ?? $sus;
+        $txs = Db::all('SELECT t.id, t.tx_date, t.voucher_code, t.description, t.debit, t.credit, t.account_id, t.category_id, t.mirror_of FROM transactions t WHERE t.voided_at IS NULL' . $w . ' ORDER BY t.tx_date, t.id', $p);
+        $byId = [];
+        foreach ($txs as $t) {
+            $byId[(int) $t['id']] = $t;
+        }
+        // id transaksi asal => mutasi lawannya; digabung hanya bila nominalnya benar-benar berpasangan
+        $mirrors = [];
+        $merged = [];
+        foreach ($txs as $t) {
+            $o = $t['mirror_of'] !== null ? ($byId[(int) $t['mirror_of']] ?? null) : null;
+            if ($o !== null && !isset($mirrors[(int) $o['id']]) && bccomp((string) $o['debit'], (string) $t['credit'], 2) === 0 && bccomp((string) $o['credit'], (string) $t['debit'], 2) === 0) {
+                $mirrors[(int) $o['id']] = $t;
+                $merged[(int) $t['id']] = true;
+            }
+        }
+        foreach ($txs as $t) {
+            if (isset($merged[(int) $t['id']])) {
+                continue;   // dijurnal bersama transaksi asalnya
+            }
+            $acc = (int) $t['account_id'];
             $deb = (string) $t['debit'];
             $cre = (string) $t['credit'];
             $in = bccomp($deb, '0', 2) !== 0;
             $outv = bccomp($cre, '0', 2) !== 0;
             $lines = [];
             if ($in) {
-                $lines[] = self::line($bank, $deb, '0.00');
+                $lines[] = $bankLine($acc, $deb, '0.00');
             }
             if ($outv) {
-                $lines[] = self::line($bank, '0.00', $cre);
+                $lines[] = $bankLine($acc, '0.00', $cre);
             }
-            $its = $items[(int) $t['id']] ?? [];
-            $sum = '0.00';
-            foreach ($its as $i) {
-                $sum = bcadd($sum, (string) $i['amount'], 2);
-            }
-            $net = bcsub($deb, $cre, 2);   // >0 masuk bersih, <0 keluar bersih
-            if ($its && ($in xor $outv) && bccomp(ltrim($sum, '-'), ltrim($net, '-'), 2) === 0) {
-                foreach ($its as $i) {
-                    $lines[] = self::signed($cat($i['category_id'] ?? $t['category_id']), $in ? 'c' : 'd', (string) $i['amount'], (string) $i['description']);
+            if ($m = $mirrors[(int) $t['id']] ?? null) {
+                // transfer antar rekening internal: lawannya adalah rekening penerima, bukan kategori
+                $mm = 'Mutasi lawan ' . ($m['voucher_code'] ?: '#' . $m['id']);
+                foreach ([[(string) $m['debit'], '0.00'], ['0.00', (string) $m['credit']]] as [$md, $mc]) {
+                    if (bccomp($md, '0', 2) !== 0 || bccomp($mc, '0', 2) !== 0) {
+                        $ml = $bankLine((int) $m['account_id'], $md, $mc, $mm);
+                        $ml['code'] = $m['voucher_code'];
+                        $lines[] = $ml;
+                    }
                 }
             } else {
-                // data lama/impor atau nilai masuk & keluar sekaligus: satu baris lawan untuk selisih tiap sisi
-                $cc = $cat($t['category_id']);
-                if ($in) {
-                    $lines[] = self::line($cc, '0.00', $deb, (string) $t['description']);
+                $its = $items[(int) $t['id']] ?? [];
+                $sum = '0.00';
+                foreach ($its as $i) {
+                    $sum = bcadd($sum, (string) $i['amount'], 2);
                 }
-                if ($outv) {
-                    $lines[] = self::line($cc, $cre, '0.00', (string) $t['description']);
+                $net = bcsub($deb, $cre, 2);   // >0 masuk bersih, <0 keluar bersih
+                if ($its && ($in xor $outv) && bccomp(ltrim($sum, '-'), ltrim($net, '-'), 2) === 0) {
+                    foreach ($its as $i) {
+                        $lines[] = $catLine($i['category_id'] ?? $t['category_id'], $in ? 'c' : 'd', (string) $i['amount'], (string) $i['description']);
+                    }
+                } else {
+                    // data lama/impor atau nilai masuk & keluar sekaligus: satu baris lawan untuk selisih tiap sisi
+                    if ($in) {
+                        $lines[] = $catLine($t['category_id'], 'c', $deb, (string) $t['description']);
+                    }
+                    if ($outv) {
+                        $lines[] = $catLine($t['category_id'], 'd', $cre, (string) $t['description']);
+                    }
                 }
             }
             if (!$lines) {
                 continue;
             }
-            $out[] = ['key' => 'T' . $t['id'], 'date' => $t['tx_date'], 'code' => $t['voucher_code'], 'desc' => (string) $t['description'], 'src' => 'transaksi', 'ref' => '/transactions/' . $t['id'], 'id' => (int) $t['id'], 'lines' => $lines];
+            $add(['key' => 'T' . $t['id'], 'date' => $t['tx_date'], 'code' => $t['voucher_code'], 'desc' => (string) $t['description'], 'src' => 'transaksi', 'ref' => '/transactions/' . $t['id'], 'id' => (int) $t['id'], 'lines' => $lines], $deb, $cre);
         }
 
         // Kas Kecil (isi ulang sudah dijurnal oleh transaksi banknya)
@@ -186,6 +314,7 @@ final class JournalService
         }
         foreach (Db::all("SELECT id, entry_date, kind, voucher_code, description, category_id, amount FROM petty_cash_entries WHERE voided_at IS NULL AND kind <> 'topup'" . ($to !== null ? ' AND entry_date <= ?' : '') . ' ORDER BY entry_date, id', $p) as $e) {
             $amt = (string) $e['amount'];
+            $exp = $e['kind'] === 'expense';
             $its = $pItems[(int) $e['id']] ?? [];
             $sum = '0.00';
             foreach ($its as $i) {
@@ -194,21 +323,15 @@ final class JournalService
             if ($its && bccomp($sum, $amt, 2) === 0) {
                 // satu baris lawan per uraian (kategori masing-masing); nominal negatif (potongan) membalik sisinya
                 $lines = [];
-                if ($e['kind'] !== 'expense') {
-                    $lines[] = self::line($petty, $amt, '0.00');
-                }
                 foreach ($its as $i) {
-                    $lines[] = self::signed($cat($i['category_id'] ?? $e['category_id']), $e['kind'] === 'expense' ? 'd' : 'c', (string) $i['amount'], (string) $i['description']);
-                }
-                if ($e['kind'] === 'expense') {
-                    $lines[] = self::line($petty, '0.00', $amt);
+                    $lines[] = $catLine($i['category_id'] ?? $e['category_id'], $exp ? 'd' : 'c', (string) $i['amount'], (string) $i['description']);
                 }
             } else {
-                $lines = $e['kind'] === 'expense'
-                    ? [self::line($cat($e['category_id']), $amt, '0.00', (string) $e['description']), self::line($petty, '0.00', $amt)]
-                    : [self::line($petty, $amt, '0.00'), self::line($cat($e['category_id']), '0.00', $amt, (string) $e['description'])];
+                $lines = [$catLine($e['category_id'], $exp ? 'd' : 'c', $amt, (string) $e['description'])];
             }
-            $out[] = ['key' => 'K' . $e['id'], 'date' => $e['entry_date'], 'code' => $e['voucher_code'], 'desc' => (string) $e['description'], 'src' => 'kaskecil', 'ref' => '/petty-cash/' . $e['id'], 'id' => (int) $e['id'], 'lines' => $lines];
+            $lines = $exp ? [...$lines, self::line($petty, '0.00', $amt)] : [self::line($petty, $amt, '0.00'), ...$lines];
+            $add(['key' => 'K' . $e['id'], 'date' => $e['entry_date'], 'code' => $e['voucher_code'], 'desc' => (string) $e['description'], 'src' => 'kaskecil', 'ref' => '/petty-cash/' . $e['id'], 'id' => (int) $e['id'], 'lines' => $lines],
+                $exp ? '0.00' : $amt, $exp ? $amt : '0.00');
         }
 
         // Jurnal manual
@@ -223,27 +346,15 @@ final class JournalService
         }
 
         $rank = ['saldo' => 0, 'transaksi' => 1, 'kaskecil' => 2, 'manual' => 3];
-        usort($out, static fn($a, $b) => [$a['date'], $rank[$a['src']], $a['id']] <=> [$b['date'], $rank[$b['src']], $b['id']]);
-        return $out;
-    }
-
-    /** Jumlah baris jurnal yang jatuh ke akun sementara "Belum Dipetakan" pada kumpulan jurnal. */
-    public static function unmappedCount(array $entries): int
-    {
-        $n = 0;
-        foreach ($entries as $e) {
-            foreach ($e['lines'] as $l) {
-                if ($l['unmapped']) {
-                    $n++;
-                }
-            }
-        }
-        return $n;
+        $sort = static fn($a, $b) => [$a['date'], $rank[$a['src']], $a['id']] <=> [$b['date'], $rank[$b['src']], $b['id']];
+        usort($out, $sort);
+        usort($pending, $sort);
+        return ['entries' => $out, 'pending' => $pending];
     }
 
     /**
      * Buku Besar satu akun: saldo awal (sebelum $from), mutasi per baris dalam periode dengan saldo berjalan, saldo akhir.
-     * @return array{coa:array,opening:string,rows:array,debit:string,credit:string,closing:string}
+     * @return array{coa:array,opening:string,rows:array,debit:string,credit:string,closing:string,pending:array}
      */
     public static function ledger(int $coaId, string $from, string $to): array
     {
@@ -251,14 +362,15 @@ final class JournalService
         if (!$coa) {
             throw new \RuntimeException('Akun tidak ditemukan.');
         }
-        $nd = self::normalDebit($coa['type']);
+        $nd = self::normalDebit($coa);
         $sign = static fn(string $d, string $c): string => $nd ? bcsub($d, $c, 2) : bcsub($c, $d, 2);
         $opening = '0.00';
         $rows = [];
         $run = null;
         $td = '0.00';
         $tc = '0.00';
-        foreach (self::entries($to) as $e) {
+        $built = self::build($to);
+        foreach ($built['entries'] as $e) {
             foreach ($e['lines'] as $l) {
                 if ($l['coa'] !== $coaId) {
                     continue;
@@ -271,20 +383,21 @@ final class JournalService
                 $run = bcadd($run, $sign($l['d'], $l['c']), 2);
                 $td = bcadd($td, $l['d'], 2);
                 $tc = bcadd($tc, $l['c'], 2);
-                $rows[] = ['date' => $e['date'], 'code' => $e['code'], 'desc' => $e['desc'] !== '' ? $e['desc'] : (string) ($l['memo'] ?? ''), 'src' => $e['src'], 'ref' => $e['ref'], 'd' => $l['d'], 'c' => $l['c'], 'bal' => $run];
+                $rows[] = ['date' => $e['date'], 'code' => $l['code'] ?? $e['code'], 'desc' => $e['desc'] !== '' ? $e['desc'] : (string) ($l['memo'] ?? ''), 'src' => $e['src'], 'ref' => $e['ref'], 'd' => $l['d'], 'c' => $l['c'], 'bal' => $run];
             }
         }
-        return ['coa' => $coa, 'opening' => $opening, 'rows' => $rows, 'debit' => $td, 'credit' => $tc, 'closing' => $run ?? $opening];
+        return ['coa' => $coa, 'opening' => $opening, 'rows' => $rows, 'debit' => $td, 'credit' => $tc, 'closing' => $run ?? $opening, 'pending' => self::pendingSum($built['pending'])];
     }
 
     /**
      * Neraca saldo periode: per akun saldo awal (sebelum $from), mutasi debit/kredit, saldo akhir (menurut saldo normal akun).
-     * @return array{rows:array,sum:array<string,string>,balanced:bool,unmapped:int}
+     * @return array{rows:array,sum:array<string,string>,balanced:bool,pending:array}
      */
     public static function trial(string $from, string $to): array
     {
         $acc = [];
-        foreach (self::entries($to) as $e) {
+        $built = self::build($to);
+        foreach ($built['entries'] as $e) {
             foreach ($e['lines'] as $l) {
                 $k = $l['coa'];
                 $acc[$k] ??= ['od' => '0.00', 'oc' => '0.00', 'd' => '0.00', 'c' => '0.00'];
@@ -319,41 +432,83 @@ final class JournalService
             }
             $rows[] = $r;
         }
-        return ['rows' => $rows, 'sum' => $sum, 'balanced' => bccomp($sum['ed'], $sum['ec'], 2) === 0 && bccomp($sum['d'], $sum['c'], 2) === 0, 'unmapped' => isset($acc[self::suspenseId()]) ? 1 : 0];
+        return ['rows' => $rows, 'sum' => $sum, 'balanced' => bccomp($sum['ed'], $sum['ec'], 2) === 0 && bccomp($sum['d'], $sum['c'], 2) === 0, 'pending' => self::pendingSum($built['pending'])];
+    }
+
+    /** Saldo akhir tiap akun sampai $to menurut saldo normalnya. @return array<int,string> coa_id => saldo */
+    public static function balances(?string $to = null): array
+    {
+        $coa = self::coa();
+        $out = [];
+        foreach (self::entries($to) as $e) {
+            foreach ($e['lines'] as $l) {
+                $id = $l['coa'];
+                if (!isset($coa[$id])) {
+                    continue;
+                }
+                $v = self::normalDebit($coa[$id]) ? bcsub($l['d'], $l['c'], 2) : bcsub($l['c'], $l['d'], 2);
+                $out[$id] = bcadd($out[$id] ?? '0.00', $v, 2);
+            }
+        }
+        return $out;
+    }
+
+    /** Akun bawaan untuk sebuah kategori, atau null bila harus diputuskan sendiri. */
+    public static function defaultFor(string $name, string $kind): ?int
+    {
+        if ($name === PettyCashService::TOPUP_CATEGORY) {
+            return self::pettyId();
+        }
+        $code = self::NAME_DEFAULT[mb_strtolower(trim($name))] ?? ($kind === 'transfer' ? self::TRANSIT : null);
+        return $code === null ? null : self::findByCode($code);
+    }
+
+    /** Kode 6 digit berikutnya untuk akun rekening: 111100, 111200, … (bank) / 212100, 212200, … (pinjaman). */
+    private static function nextBankCode(bool $asset): string
+    {
+        $prefix = $asset ? '111' : '212';
+        $used = array_flip(array_map('strval', array_column(self::coa(), 'code')));
+        foreach ([...range(100, 900, 100), ...range(901, 999)] as $n) {
+            if (!isset($used[$prefix . $n])) {
+                return $prefix . $n;
+            }
+        }
+        throw new \RuntimeException('Kode akun rekening sudah habis.');
     }
 
     /**
-     * Terapkan pemetaan bawaan: kategori tanpa akun → akun menurut jenisnya; rekening tanpa akun → dibuatkan akun sendiri (aset / kewajiban).
-     * Pemetaan yang sudah diisi tidak diubah. @return array{categories:int,accounts:int}
+     * Terapkan pemetaan bawaan: kategori yang jelas (NAME_DEFAULT / jenis transfer) → akunnya; rekening tanpa akun → dibuatkan akun sendiri.
+     * Kategori lain dibiarkan kosong. Pemetaan yang sudah diisi tidak diubah. @return array{categories:int,accounts:int,skipped:int}
      */
     public static function applyDefaults(): array
     {
         $nc = 0;
         $na = 0;
-        Db::tx(function () use (&$nc, &$na) {
+        $skip = 0;
+        Db::tx(function () use (&$nc, &$na, &$skip) {
             self::flush();
-            $petty = self::pettyId();
             foreach (Db::all('SELECT id, name, kind FROM categories WHERE coa_id IS NULL') as $c) {
-                $target = $c['name'] === PettyCashService::TOPUP_CATEGORY ? $petty : self::idByCode(self::KIND_DEFAULT[$c['kind']] ?? self::SUSPENSE);
+                $target = self::defaultFor((string) $c['name'], (string) $c['kind']);
+                if ($target === null) {
+                    $skip++;
+                    continue;
+                }
                 Db::q('UPDATE categories SET coa_id = ? WHERE id = ?', [$target, (int) $c['id']]);
                 $nc++;
             }
-            foreach (Db::all('SELECT id, code, name, balance_mode FROM accounts WHERE coa_id IS NULL') as $a) {
+            foreach (Db::all('SELECT id, name, balance_mode FROM accounts WHERE coa_id IS NULL ORDER BY sort_order, id') as $a) {
                 $asset = $a['balance_mode'] === 'asset';
-                $code = ($asset ? '1-2' : '2-3') . str_pad((string) $a['id'], 3, '0', STR_PAD_LEFT);
-                $id = Db::val('SELECT id FROM coa_accounts WHERE code = ?', [$code]);
-                if (!$id) {
-                    $id = Db::insert('coa_accounts', ['code' => $code, 'name' => mb_substr(($asset ? 'Bank — ' : 'Pinjaman — ') . $a['name'], 0, 160), 'type' => $asset ? 'asset' : 'liability']);
-                }
-                Db::q('UPDATE accounts SET coa_id = ? WHERE id = ?', [(int) $id, (int) $a['id']]);
+                $id = Db::insert('coa_accounts', ['code' => self::nextBankCode($asset), 'name' => mb_substr(($asset ? 'Bank — ' : 'Pinjaman — ') . $a['name'], 0, 160),
+                    'type' => $asset ? 'asset' : 'liability', 'subgroup' => $asset ? 'Kas & Bank' : 'Hutang Bank', 'normal_balance' => $asset ? 'D' : 'K']);
+                Db::q('UPDATE accounts SET coa_id = ? WHERE id = ?', [$id, (int) $a['id']]);
+                self::flush();
                 $na++;
             }
-            self::flush();
             if ($nc || $na) {
                 Audit::log('coa_defaults', 'coa', null, "Pemetaan bawaan Jurnal diterapkan: $nc kategori, $na rekening");
             }
         });
-        return ['categories' => $nc, 'accounts' => $na];
+        return ['categories' => $nc, 'accounts' => $na, 'skipped' => $skip];
     }
 
     /** Kode jurnal manual berikutnya ("JU mm/nn"), di bawah kunci. */

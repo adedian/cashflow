@@ -1,5 +1,5 @@
 <?php
-/** @var array $rows @var string $from @var string $to @var bool $lock @var string $src @var string $q @var array $coa @var string $debit @var string $credit @var int $unmapped @var bool $isAdmin */
+/** @var array $rows @var string $from @var string $to @var bool $lock @var string $src @var string $q @var array $coa @var string $debit @var string $credit @var array $pending */
 $srcLabel = \App\Services\JournalService::SRC_LABEL;
 $pill = ['transaksi' => 'pill-blue', 'kaskecil' => 'pill-yellow', 'saldo' => 'pill-gray', 'manual' => 'pill-green'];
 ?>
@@ -21,10 +21,7 @@ $pill = ['transaksi' => 'pill-blue', 'kaskecil' => 'pill-yellow', 'saldo' => 'pi
   <?php if ($lock): ?><p class="help mb-0 mt-1">Tutup bulan aktif: periode dikunci ke bulan berjalan (<?= e(fmt_date($from)) ?> – <?= e(fmt_date($to)) ?>).</p><?php endif; ?>
 </section>
 
-<?php if ($unmapped > 0): ?>
-<div class="alert alert-warn mt-2"><?= (int) $unmapped ?> baris jurnal jatuh ke akun sementara <b>9-9999 Belum Dipetakan</b> (rekening / kategori belum dipetakan ke akun).
-  <?php if ($isAdmin): ?><a href="<?= e(url('/journal/accounts')) ?>">Lengkapi di Daftar Akun</a>.<?php else: ?>Hubungi Super Admin untuk melengkapi pemetaan.<?php endif; ?></div>
-<?php endif; ?>
+<?php require __DIR__ . '/_pending.php'; ?>
 
 <section class="card card-flush mt-2">
   <div class="table-wrap"><table class="tbl jr-tbl">
@@ -39,7 +36,7 @@ $pill = ['transaksi' => 'pill-blue', 'kaskecil' => 'pill-yellow', 'saldo' => 'pi
       <?php foreach ($e['lines'] as $l): $c = $coa[$l['coa']] ?? null; $isCr = bccomp($l['c'], '0', 2) > 0; ?>
       <tr class="jr-line">
         <td></td><td></td>
-        <td<?= $isCr ? ' style="padding-left:34px"' : '' ?>><span class="muted"><?= e($c['code'] ?? '?') ?></span> <?= e($c['name'] ?? '(akun dihapus)') ?><?= $l['unmapped'] ? ' <span class="pill pill-yellow">belum dipetakan</span>' : '' ?><?php if ($l['memo'] && $l['memo'] !== $e['desc']): ?><div class="sub"><?= e($l['memo']) ?></div><?php endif; ?></td>
+        <td<?= $isCr ? ' style="padding-left:34px"' : '' ?>><span class="muted"><?= e($c['code'] ?? '?') ?></span> <?= e($c['name'] ?? '(akun dihapus)') ?><?php if ($l['memo'] && $l['memo'] !== $e['desc']): ?><div class="sub"><?= e($l['memo']) ?></div><?php endif; ?></td>
         <td class="r num"><?= bccomp($l['d'], '0', 2) > 0 ? e(money($l['d'], false)) : '' ?></td>
         <td class="r num"><?= $isCr ? e(money($l['c'], false)) : '' ?></td>
       </tr>
@@ -50,4 +47,4 @@ $pill = ['transaksi' => 'pill-blue', 'kaskecil' => 'pill-yellow', 'saldo' => 'pi
     <tfoot><tr class="tot"><td colspan="3"><b>Total (<?= count($rows) ?> jurnal)</b></td><td class="r num"><b><?= e(money($debit, false)) ?></b></td><td class="r num"><b><?= e(money($credit, false)) ?></b></td></tr></tfoot>
   </table></div>
 </section>
-<p class="help mt-1">Jurnal <b>Transaksi</b> dan <b>Kas Kecil</b> dibentuk otomatis dari data yang ada (ubah/batal di sumbernya, jurnal ikut berubah); <b>Manual</b> adalah jurnal penyesuaian. Akun &amp; pemetaannya dikelola Super Admin di tab Daftar Akun.</p>
+<p class="help mt-1">Jurnal <b>Transaksi</b> dan <b>Kas Kecil</b> dibentuk otomatis dari data yang ada (ubah/batal di sumbernya, jurnal ikut berubah); <b>Manual</b> adalah jurnal penyesuaian. Akun &amp; pemetaannya dikelola Super Admin di tab Daftar Akun. Catatan yang rekening / kategorinya belum punya akun tidak dijurnal (tab Belum Dipetakan).</p>
