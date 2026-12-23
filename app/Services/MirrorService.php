@@ -10,7 +10,9 @@ use RuntimeException;
  * Mutasi lawan otomatis antar rekening internal (meniru Cashflow MRB).
  *
  * Contoh: mutasi KELUAR dari "BCA Giro" dengan Pihak "Pinjaman Bank" -> otomatis muncul mutasi MASUK di rekening "BCA Loan"
- * tanpa input manual. Rekening internal dihubungkan ke Pihak lewat accounts.party_id (Master Data → Rekening → Pihak terkait).
+ * tanpa input manual. Sebuah Pihak mewakili rekening internal bila dihubungkan lewat accounts.party_id (Master Data → Rekening →
+ * Pihak terkait) ATAU namanya persis nama rekening itu (tidak perlu pengaturan apa pun). Bila kedua sisi sudah diketik manual
+ * (tanggal & nominal sama, arah berlawanan), mutasi lawan tidak dibuat agar tidak tercatat ganda.
  *
  * PRINSIP DATA:
  *  - Transaksi yang diinput pengguna = ASAL (data lengkap: uraian, kategori, PPh, lampiran). Mutasi lawan = baris terpisah di rekening tujuan
@@ -32,13 +34,22 @@ final class MirrorService
         return $id ? (int) $id : Db::insert('categories', ['name' => self::CATEGORY, 'kind' => 'transfer']);
     }
 
-    /** Rekening internal aktif yang diwakili Pihak ini (nama pihak tidak peka huruf besar/kecil); null bila Pihak bukan rekening internal. */
+    /**
+     * Rekening internal aktif yang diwakili Pihak ini (nama tidak peka huruf besar/kecil); null bila Pihak bukan rekening internal.
+     * Tautan eksplisit (accounts.party_id) didahulukan; selain itu Pihak yang namanya sama dengan nama rekening.
+     */
     public static function accountOfParty(?string $party): ?array
     {
         $party = trim((string) $party);
         if ($party === '') {
             return null;
         }
+        return self::linkedAccount($party)
+            ?? (Db::one('SELECT * FROM accounts WHERE is_active = 1 AND name = ? ORDER BY id LIMIT 1', [$party]) ?: null);
+    }
+
+    private static function linkedAccount(string $party): ?array
+    {
         return Db::one('SELECT a.* FROM accounts a JOIN parties p ON p.id = a.party_id WHERE a.is_active = 1 AND p.name = ? ORDER BY a.id LIMIT 1', [$party]) ?: null;
     }
 
@@ -49,7 +60,36 @@ final class MirrorService
         foreach (Db::all('SELECT p.name AS party, a.name AS account FROM accounts a JOIN parties p ON p.id = a.party_id WHERE a.is_active = 1 ORDER BY a.id') as $r) {
             $out[mb_strtolower((string) $r['party'])] ??= (string) $r['account'];
         }
+        foreach (Db::all('SELECT name FROM accounts WHERE is_active = 1 ORDER BY id') as $a) {
+            $out[mb_strtolower((string) $a['name'])] ??= (string) $a['name'];
+        }
         return $out;
+    }
+
+    /**
+     * Apakah sisi lawan transaksi $s sudah diketik manual di rekening tujuan? Dihitung berpasangan: dua pemindahan bernominal sama
+     * pada hari yang sama dengan hanya satu catatan lawan manual tetap dibuatkan satu mutasi lawan.
+     */
+    private static function typedByHand(array $s, int $targetId): bool
+    {
+        $inn = bccomp((string) $s['debit'], '0', 2) !== 0;
+        $amt = $inn ? (string) $s['debit'] : (string) $s['credit'];
+        $srcName = (string) Db::val('SELECT name FROM accounts WHERE id = ?', [(int) $s['account_id']]);
+        $pairs = (int) Db::val(
+            'SELECT COUNT(*) FROM transactions WHERE account_id = ? AND voided_at IS NULL AND mirror_of IS NULL AND tx_date = ? AND ' . ($inn ? 'credit' : 'debit') . ' = ?
+              AND (counterparty = ? OR category_id = ?)',
+            [$targetId, $s['tx_date'], $amt, $srcName, $s['category_id']]
+        );
+        if ($pairs === 0) {
+            return false;
+        }
+        // transaksi sejenis di rekening asal (s.d. yang ini) yang belum punya mutasi lawan otomatis ikut memakai catatan manual itu
+        $claims = (int) Db::val(
+            'SELECT COUNT(*) FROM transactions t WHERE t.account_id = ? AND t.voided_at IS NULL AND t.mirror_of IS NULL AND t.tx_date = ? AND t.' . ($inn ? 'debit' : 'credit') . ' = ?
+              AND t.counterparty = ? AND t.id <= ? AND NOT EXISTS (SELECT 1 FROM transactions m WHERE m.mirror_of = t.id)',
+            [(int) $s['account_id'], $s['tx_date'], $amt, $s['counterparty'], (int) $s['id']]
+        );
+        return $pairs >= $claims;
     }
 
     /** Mutasi lawan (aktif/dibatalkan) milik suatu transaksi asal, bila ada. */
@@ -100,6 +140,9 @@ final class MirrorService
             return;
         }
         Db::one('SELECT id FROM accounts WHERE id = ? FOR UPDATE', [(int) $target['id']]);
+        if (!$m && self::typedByHand($s, (int) $target['id'])) {
+            return;
+        }
 
         $inn = bccomp((string) $s['debit'], '0', 2) !== 0;               // arah transaksi asal
         $amt = bcadd($inn ? (string) $s['debit'] : (string) $s['credit'], '0', 2);
@@ -170,6 +213,10 @@ final class MirrorService
             return $err;
         }
         if ((int) $target['id'] === (int) ($d['account_id'] ?? 0)) {
+            // nama rekening sendiri sebagai Pihak (mis. biaya administrasi) boleh saja: tidak ada lawannya. Ditolak hanya bila ditautkan eksplisit.
+            if (!self::linkedAccount(trim((string) $d['counterparty']))) {
+                return $err;
+            }
             $err['counterparty'] = 'Pihak ini adalah rekening ' . $target['name'] . ' itu sendiri. Pilih rekening sumber yang berbeda dari rekening penerima.';
         } elseif (($d['tx_date'] ?? '') !== '' && $d['tx_date'] < $target['opening_date']) {
             $err['tx_date'] = 'Tanggal tidak boleh sebelum tanggal saldo awal rekening ' . $target['name'] . ' (' . fmt_date($target['opening_date']) . ').';

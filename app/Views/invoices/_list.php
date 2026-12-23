@@ -8,9 +8,9 @@ $stPill = static function (array $r) use ($today): string {
     if ((int) $r['paid_known'] === 0) {
         return '<span class="pill pill-yellow" title="Pembayaran di Excel tidak terbaca (#REF!). Buka detail lalu isi pembayaran yang benar.">Perlu konfirmasi</span>';
     }
-    $rem = bcsub((string) $r['amount'], (string) $r['paid'], 2);
+    $rem = \App\Services\ForecastService::dropTiny(bcsub((string) $r['amount'], (string) $r['paid'], 2));
     $paid = bccomp((string) $r['paid'], '0', 2) > 0;
-    [$cls, $lbl] = bccomp($rem, '0.004', 3) <= 0 ? ['pill-green', 'Lunas'] : ($paid ? ['pill-yellow', 'Sebagian'] : ['pill-red', 'Belum dibayar']);
+    [$cls, $lbl] = bccomp($rem, '0', 2) <= 0 ? ['pill-green', 'Lunas'] : ($paid ? ['pill-yellow', 'Sebagian'] : ['pill-red', 'Belum dibayar']);
     $o = '<div class="st-wrap"><span class="pill ' . $cls . '">' . $lbl . '</span>';
     if ($lbl !== 'Lunas' && !empty($r['due_date']) && $r['due_date'] < $today) {
         $o .= '<span class="pill pill-red">Lewat tempo</span>';
@@ -33,7 +33,7 @@ $stPill = static function (array $r) use ($today): string {
 // satu baris piutang (dipakai tampilan per bulan maupun tabel biasa)
 $row = static function (array $r) use ($lampu, $docs, $docCell, $stPill, $links, $proofs, $canPay, $isAdmin): void {
           $known = (int) $r['paid_known'] === 1;
-          $rem = bcsub((string) $r['amount'], (string) $r['paid'], 2);
+          $rem = \App\Services\ForecastService::dropTiny(bcsub((string) $r['amount'], (string) $r['paid'], 2));
           $href = url('/invoices/' . (int) $r['id']);
           $lk = $r['forecast_item_id'] ? ($links[(int) $r['forecast_item_id']] ?? null) : null;
       ?>
@@ -51,14 +51,14 @@ $row = static function (array $r) use ($lampu, $docs, $docCell, $stPill, $links,
           <td data-label="<?= $lampu ? 'Total piutang' : 'Tagihan' ?>" class="r num"><?= e(money($r['amount'], false)) ?></td>
           <td data-label="Jatuh tempo" class="nowrap c-due"><?= $r['due_date'] ? e(fmt_date($r['due_date'])) : ($r['due_note'] ? e($r['due_note']) : '<span class="muted">-</span>') ?><?= $r['due_days'] !== null ? '<div class="sub">' . (int) $r['due_days'] . ' hari</div>' : '' ?></td>
           <td data-label="Dibayar" class="r num c-paid"><?= $known ? e(money($r['paid'], false)) : '<span class="muted">?</span>' ?><?= $lampu && $r['paid_date'] ? '<div class="sub">' . e(fmt_date($r['paid_date'])) . '</div>' : '' ?></td>
-          <td data-label="Sisa" class="r num <?= $known && bccomp($rem, '0.004', 3) > 0 ? 'neg' : '' ?>"><?= $known ? e(money(bccomp($rem, '0', 2) > 0 ? $rem : '0', false)) : '<span class="muted">?</span>' ?></td>
+          <td data-label="Sisa" class="r num <?= $known && bccomp($rem, '0', 2) > 0 ? 'neg' : '' ?>"><?= $known ? e(money(bccomp($rem, '0', 2) > 0 ? $rem : '0', false)) : '<span class="muted">?</span>' ?></td>
           <td data-label="Status" class="nowrap"><?= $stPill($r) ?></td>
           <td data-label="Terhubung" class="c-link">
             <?php if ($lk): ?><a class="pill pill-blue" href="<?= e(url('/forecast/' . (int) $r['forecast_item_id'])) ?>" title="Item Proyeksi #<?= (int) $r['forecast_item_id'] ?>">Proyeksi</a><?php endif; ?>
             <?php if ($r['pay_tx_id']): ?><a class="pill pill-green" href="<?= e(url('/transactions/' . (int) $r['pay_tx_id'])) ?>" title="Transaksi Mutasi Masuk #<?= (int) $r['pay_tx_id'] ?>"><?= e($r['pay_ref'] ?: 'Transaksi') ?></a>
             <?php elseif ($r['pay_ref']): ?><span class="pill pill-gray" title="Kode bukti di Excel; belum cocok dengan transaksi di sistem"><?= e($r['pay_ref']) ?></span><?php endif; ?>
             <?= bank_pills($proofs[(int) $r['id']] ?? null, $href . ($lampu ? '#invPays' : '#invBank'), 'Mutasi Masuk') ?>
-            <?php if (!empty($canPay) && $known && bccomp($rem, '0.004', 3) > 0): ?><a class="btn btn-sm no-print" href="<?= e(url('/transactions/new?ref=invoice:' . (int) $r['id'])) ?>" title="Catat penerimaan lewat menu Transaksi (Mutasi Masuk)">Terima</a><?php endif; ?>
+            <?php if (!empty($canPay) && $known && bccomp($rem, '0', 2) > 0): ?><a class="btn btn-sm no-print" href="<?= e(url('/transactions/new?ref=invoice:' . (int) $r['id'])) ?>" title="Catat penerimaan lewat menu Transaksi (Mutasi Masuk)">Terima</a><?php endif; ?>
           </td>
           <?php if ($docs && $isAdmin): ?>
           <td class="nowrap c-act no-print"><button type="button" class="btn btn-ghost btn-sm" data-doc-edit data-id="<?= (int) $r['id'] ?>" data-title="<?= e($r['invoice_no'] ?: ($r['proforma_no'] ?: $r['customer'])) ?>" data-pno="<?= e((string) $r['proforma_no']) ?>" data-pdate="<?= e((string) $r['proforma_date']) ?>" data-tno="<?= e((string) $r['tax_no']) ?>" data-tdate="<?= e((string) $r['tax_date']) ?>">Ubah</button></td>
@@ -81,8 +81,8 @@ $row = static function (array $r) use ($lampu, $docs, $docCell, $stPill, $links,
           $sA = bcadd($sA, (string) $x['amount'], 2);
           if ((int) $x['paid_known'] !== 1) { $unN++; $unA = bcadd($unA, (string) $x['amount'], 2); continue; }
           $sP = bcadd($sP, (string) $x['paid'], 2);
-          $rem = bcsub((string) $x['amount'], (string) $x['paid'], 2);
-          if (bccomp($rem, '0.004', 3) > 0) {
+          $rem = \App\Services\ForecastService::dropTiny(bcsub((string) $x['amount'], (string) $x['paid'], 2));
+          if (bccomp($rem, '0', 2) > 0) {
               $sO = bcadd($sO, $rem, 2);
               if (!empty($x['due_date']) && $x['due_date'] < $today) { $lateN++; $lateA = bcadd($lateA, $rem, 2); }
           }

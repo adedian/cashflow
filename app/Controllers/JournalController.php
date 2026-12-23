@@ -34,11 +34,11 @@ final class JournalController extends Controller
         return array_map(static fn($x) => ['href' => url($x['h']), 'label' => $x['l'], 'active' => $x['k'] === $active], $t);
     }
 
-    /** Periode dari query; Tutup bulan mengunci semua akun kecuali Super Admin ke bulan berjalan. @return array{0:string,1:string,2:bool} */
-    private function period(): array
+    /** Periode dari query (dipakai halaman & cetak); Tutup bulan mengunci semua akun kecuali Super Admin ke bulan berjalan. @return array{0:string,1:string,2:bool} */
+    public static function periodFrom(\App\Core\Request $req): array
     {
-        $from = Filters::date($this->req->str('from')) ?? date('Y-m-01');
-        $to = Filters::date($this->req->str('to')) ?? date('Y-m-d');
+        $from = Filters::date($req->str('from')) ?? date('Y-m-01');
+        $to = Filters::date($req->str('to')) ?? date('Y-m-d');
         if ($from > $to) {
             [$from, $to] = [$to, $from];
         }
@@ -49,6 +49,17 @@ final class JournalController extends Controller
         return [$from, $to, $lock];
     }
 
+    private function period(): array
+    {
+        return self::periodFrom($this->req);
+    }
+
+    /** Tombol yang membuka dialog pratinjau PDF/Excel (public/assets/js/export.js). */
+    private static function printButton(string $doc, string $title, string $query, string $label = 'Cetak'): string
+    {
+        return '<button type="button" class="btn btn-light" data-export="' . $doc . '" data-export-title="' . e($title) . '" data-export-query="' . e($query) . '"><svg class="i i-sm"><use href="#i-print"/></svg>' . e($label) . '</button>';
+    }
+
     /* ---------------- Jurnal Umum ---------------- */
     public function index(): Response
     {
@@ -56,39 +67,14 @@ final class JournalController extends Controller
         $src = $this->req->str('src');
         $src = isset(JournalService::SRC_LABEL[$src]) ? $src : '';
         $q = mb_strtolower(mb_substr($this->req->str('q'), 0, 100));
-        $built = JournalService::build($to);
-        $all = $built['entries'];
-        $pending = array_filter($built['pending'], static fn($p) => $p['date'] >= $from);
-        $rows = [];
-        $coa = JournalService::coa();
-        foreach ($all as $e) {
-            if ($e['date'] < $from || ($src !== '' && $e['src'] !== $src)) {
-                continue;
-            }
-            if ($q !== '') {
-                $hay = mb_strtolower($e['desc'] . ' ' . $e['code']);
-                foreach ($e['lines'] as $l) {
-                    $hay .= ' ' . mb_strtolower(($coa[$l['coa']]['code'] ?? '') . ' ' . ($coa[$l['coa']]['name'] ?? '') . ' ' . ($l['memo'] ?? '') . ' ' . ($l['code'] ?? ''));
-                }
-                if (mb_strpos($hay, $q) === false) {
-                    continue;
-                }
-            }
-            $rows[] = $e;
-        }
-        $td = '0.00';
-        $tc = '0.00';
-        foreach ($rows as $e) {
-            foreach ($e['lines'] as $l) {
-                $td = bcadd($td, $l['d'], 2);
-                $tc = bcadd($tc, $l['c'], 2);
-            }
-        }
+        $list = JournalService::listing($from, $to, $src, $q);
+        $exp = http_build_query(['from' => $from, 'to' => $to, 'src' => $src, 'q' => $q]);
         $actions = $this->can('journal.create') ? '<a class="btn btn-orange" href="' . e(url('/journal/new')) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Jurnal manual</a>' : '';
+        $actions .= self::printButton('jurnal_umum', 'Jurnal Umum', $exp);
         Page::set(['title' => 'Jurnal', 'subtitle' => 'Jurnal umum otomatis dari Transaksi & Kas Kecil, ditambah jurnal manual', 'tabs' => $this->tabs('index'), 'actions' => $actions]);
         return $this->view('journal/index', [
-            'rows' => $rows, 'from' => $from, 'to' => $to, 'lock' => $lock, 'src' => $src, 'q' => $q === '' ? '' : $this->req->str('q'),
-            'coa' => $coa, 'debit' => $td, 'credit' => $tc, 'pending' => JournalService::pendingSum($pending),
+            'rows' => $list['rows'], 'from' => $from, 'to' => $to, 'lock' => $lock, 'src' => $src, 'q' => $q === '' ? '' : $this->req->str('q'),
+            'coa' => JournalService::coa(), 'debit' => $list['debit'], 'credit' => $list['credit'], 'pending' => $list['pending'],
         ]);
     }
 
@@ -102,7 +88,9 @@ final class JournalController extends Controller
             $sel = JournalService::pettyId();   // bawaan: Kas Kecil
         }
         $led = $sel ? JournalService::ledger($sel, $from, $to) : null;
-        Page::set(['title' => 'Jurnal', 'subtitle' => 'Buku besar per akun dengan saldo berjalan', 'tabs' => $this->tabs('ledger')]);
+        $actions = self::printButton('buku_besar', 'Buku Besar', http_build_query(['coa' => $sel, 'from' => $from, 'to' => $to]), 'Cetak akun ini')
+            . self::printButton('buku_besar', 'Buku Besar — semua akun', http_build_query(['coa' => 'semua', 'from' => $from, 'to' => $to]), 'Cetak semua akun');
+        Page::set(['title' => 'Jurnal', 'subtitle' => 'Buku besar per akun dengan saldo berjalan', 'tabs' => $this->tabs('ledger'), 'actions' => $actions]);
         return $this->view('journal/ledger', ['coa' => $coa, 'sel' => $sel, 'led' => $led, 'from' => $from, 'to' => $to, 'lock' => $lock]);
     }
 
@@ -110,7 +98,8 @@ final class JournalController extends Controller
     public function trial(): Response
     {
         [$from, $to, $lock] = $this->period();
-        Page::set(['title' => 'Jurnal', 'subtitle' => 'Neraca saldo: saldo awal, mutasi, dan saldo akhir tiap akun', 'tabs' => $this->tabs('trial')]);
+        $actions = self::printButton('neraca_saldo', 'Neraca Saldo', http_build_query(['from' => $from, 'to' => $to]));
+        Page::set(['title' => 'Jurnal', 'subtitle' => 'Neraca saldo: saldo awal, mutasi, dan saldo akhir tiap akun', 'tabs' => $this->tabs('trial'), 'actions' => $actions]);
         return $this->view('journal/trial', ['t' => JournalService::trial($from, $to), 'from' => $from, 'to' => $to, 'lock' => $lock]);
     }
 

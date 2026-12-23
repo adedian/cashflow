@@ -15,7 +15,7 @@ use RuntimeException;
 final class DebtService
 {
     public const PER_PAGE = 25;
-    private const EPS = '0.004';
+    private const EPS = ForecastService::OPEN_MIN;   // sisa di bawah Rp500 dianggap lunas
 
     /** Jenis hutang (kunci disimpan di debts.category). Hutang lama/impor tanpa pilihan = 'usaha'. */
     public const CATEGORIES = ['usaha' => 'Hutang Usaha', 'direksi' => 'Hutang Direksi', 'lain' => 'Hutang Lain-lain'];
@@ -89,7 +89,7 @@ final class DebtService
             $q['params']
         );
         $tot = Db::one(
-            'SELECT COALESCE(SUM(d.amount), 0) AS a, COALESCE(SUM(COALESCE(p.paid, 0)), 0) AS p, COALESCE(SUM(GREATEST(d.amount - COALESCE(p.paid, 0), 0)), 0) AS o, '
+            'SELECT COALESCE(SUM(d.amount), 0) AS a, COALESCE(SUM(COALESCE(p.paid, 0)), 0) AS p, COALESCE(SUM(CASE WHEN d.amount - COALESCE(p.paid, 0) > ' . self::EPS . ' THEN d.amount - COALESCE(p.paid, 0) ELSE 0 END), 0) AS o, '
             . 'COALESCE(SUM(CASE WHEN d.amount - COALESCE(p.paid, 0) > ' . self::EPS . " AND d.category = 'usaha' AND d.due_date IS NOT NULL AND d.due_date < ? THEN d.amount - COALESCE(p.paid, 0) ELSE 0 END), 0) AS late_amt, "
             . 'COALESCE(SUM(d.amount - COALESCE(p.paid, 0) > ' . self::EPS . " AND d.category = 'usaha' AND d.due_date IS NOT NULL AND d.due_date < ?), 0) AS late_n, "
             . 'MAX(CASE WHEN d.amount - COALESCE(p.paid, 0) > ' . self::EPS . ' AND d.debt_date IS NOT NULL THEN GREATEST(DATEDIFF(?, d.debt_date), 0) END) AS longest '

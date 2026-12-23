@@ -26,6 +26,9 @@ final class ExportBuilder
         'hutang' => 'Hutang',
         'proyeksi' => 'Proyeksi Cashflow',
         'laporan' => 'Laporan',
+        'jurnal_umum' => 'Jurnal Umum',
+        'buku_besar' => 'Buku Besar',
+        'neraca_saldo' => 'Neraca Saldo',
         'bukti' => 'Bukti Bank (BK/BM)',   // cetak detail transaksi terpilih; hanya PDF, dibangun oleh buildBukti()
     ];
 
@@ -136,7 +139,7 @@ final class ExportBuilder
         if (!isset(self::DOCS[$doc]) || $doc === 'bukti') {
             throw new HttpException('Jenis dokumen tidak dikenal.', 404);
         }
-        $d = new Document(self::DOCS[$doc], 'cashflow-' . (['transaksi' => 'mutasi-bank', 'kaskecil' => 'kas-kecil', 'kartu_piutang' => 'kartu-piutang'][$doc] ?? $doc), setting('company_name', 'PT Hexa Multi Energi'), (string) ($user['full_name'] ?? ''));
+        $d = new Document(self::DOCS[$doc], 'cashflow-' . (['transaksi' => 'mutasi-bank', 'kaskecil' => 'kas-kecil', 'kartu_piutang' => 'kartu-piutang', 'jurnal_umum' => 'jurnal-umum', 'buku_besar' => 'buku-besar', 'neraca_saldo' => 'neraca-saldo'][$doc] ?? $doc), setting('company_name', 'PT Hexa Multi Energi'), (string) ($user['full_name'] ?? ''));
         $isAdmin = ($user['role'] ?? '') === 'super_admin';
         match ($doc) {
             'transaksi' => self::transactions($d, $req, $isAdmin),
@@ -147,6 +150,9 @@ final class ExportBuilder
             'kartu_piutang' => self::kartuPiutang($d, $req),
             'hutang' => self::debts($d, $req),
             'proyeksi' => self::forecast($d, $req),
+            'jurnal_umum' => self::generalJournal($d, $req),
+            'buku_besar' => self::generalLedger($d, $req),
+            'neraca_saldo' => self::trialBalance($d, $req),
             default => self::dashboard($d, $req),
         };
         if (!$d->sheets) {
@@ -600,10 +606,10 @@ final class ExportBuilder
             $w[] = '(customer LIKE ? OR project_name LIKE ? OR invoice_no LIKE ? OR description LIKE ? OR note LIKE ? OR pay_ref LIKE ? OR items LIKE ? OR proforma_no LIKE ? OR tax_no LIKE ?)';
             array_push($p, $like, $like, $like, $like, $like, $like, $like, $like, $like);
         }
-        if ($status === 'open') { $w[] = 'paid_known = 1 AND amount - paid > 0.004'; }
-        if ($status === 'paid') { $w[] = 'paid_known = 1 AND amount - paid <= 0.004'; }
+        if ($status === 'open') { $w[] = 'paid_known = 1 AND amount - paid > 499.99'; }
+        if ($status === 'paid') { $w[] = 'paid_known = 1 AND amount - paid <= 499.99'; }
         if ($status === 'unknown') { $w[] = 'paid_known = 0'; }
-        if ($status === 'late') { $w[] = 'paid_known = 1 AND amount - paid > 0.004 AND due_date IS NOT NULL AND due_date < ?'; $p[] = date('Y-m-d'); }
+        if ($status === 'late') { $w[] = 'paid_known = 1 AND amount - paid > 499.99 AND due_date IS NOT NULL AND due_date < ?'; $p[] = date('Y-m-d'); }
         $rows = Db::all('SELECT * FROM invoices' . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . ($kind === 'lampu' ? ' ORDER BY (invoice_date IS NULL), invoice_date, id' : ' ORDER BY customer, (invoice_date IS NULL), invoice_date, id'), $p);   // Piutang Lampu: urut tanggal nota
 
         if ($kind === 'lampu') {
@@ -644,7 +650,7 @@ final class ExportBuilder
         $sumR = '0.00';
         $base = ['border' => 'lrtb'];
         foreach ($rows as $i => $t) {
-            $rem = bcsub((string) $t['amount'], (string) $t['paid'], 2);
+            $rem = \App\Services\ForecastService::dropTiny(bcsub((string) $t['amount'], (string) $t['paid'], 2));
             $paid = bccomp((string) $t['paid'], '0', 2) > 0;
             $stat = bccomp($rem, '0', 2) <= 0 ? 'Lunas' : ($paid ? 'Sebagian' : 'Belum dibayar');
             $s->set($r, 1, (string) ($i + 1), $base + ['h' => 'center']);
@@ -702,10 +708,10 @@ final class ExportBuilder
             $w[] = '(customer LIKE ? OR project_name LIKE ? OR invoice_no LIKE ? OR description LIKE ? OR note LIKE ? OR pay_ref LIKE ? OR items LIKE ? OR proforma_no LIKE ? OR tax_no LIKE ?)';
             array_push($p, $like, $like, $like, $like, $like, $like, $like, $like, $like);
         }
-        if ($status === 'open') { $w[] = 'paid_known = 1 AND amount - paid > 0.004'; }
-        if ($status === 'paid') { $w[] = 'paid_known = 1 AND amount - paid <= 0.004'; }
+        if ($status === 'open') { $w[] = 'paid_known = 1 AND amount - paid > 499.99'; }
+        if ($status === 'paid') { $w[] = 'paid_known = 1 AND amount - paid <= 499.99'; }
         if ($status === 'unknown') { $w[] = 'paid_known = 0'; }
-        if ($status === 'late') { $w[] = 'paid_known = 1 AND amount - paid > 0.004 AND due_date IS NOT NULL AND due_date < ?'; $p[] = date('Y-m-d'); }
+        if ($status === 'late') { $w[] = 'paid_known = 1 AND amount - paid > 499.99 AND due_date IS NOT NULL AND due_date < ?'; $p[] = date('Y-m-d'); }
         $inv = Db::all('SELECT i.*, COALESCE(pr.name, i.project_name) AS project FROM invoices i LEFT JOIN projects pr ON pr.id = i.project_id WHERE ' . implode(' AND ', $w)
             . ' ORDER BY i.customer, COALESCE(pr.name, i.project_name), (i.invoice_date IS NULL), i.invoice_date, i.id', $p);
         $lampu = $kind === 'lampu';
@@ -788,9 +794,9 @@ final class ExportBuilder
                 $amount = (string) $t['amount'];
                 $paid = $known ? (string) $t['paid'] : '0.00';
                 $rem = $known ? bcsub($amount, $paid, 2) : null;
-                if ($rem !== null && bccomp($rem, '0', 2) < 0) { $rem = '0.00'; }
+                if ($rem !== null && bccomp($rem, \App\Services\ForecastService::OPEN_MIN, 2) <= 0) { $rem = '0.00'; }
                 if (!$known) { $sumTxt = 'Perlu konfirmasi'; }
-                elseif (bccomp($rem, '0.004', 3) <= 0) { $sumTxt = 'Lunas'; }
+                elseif (bccomp($rem, '0', 2) <= 0) { $sumTxt = 'Lunas'; }
                 elseif (bccomp($paid, '0', 2) > 0) { $sumTxt = 'dibayar ' . self::pct($paid, $amount) . '%, kurang ' . self::pct($rem, $amount) . '%'; }
                 else { $sumTxt = 'belum dibayar'; }
                 $desc = trim((string) ($lampu ? ($t['note'] ?? '') : ($t['description'] ?? '')));
@@ -916,8 +922,8 @@ final class ExportBuilder
         $payList = \App\Services\TxLinkService::invoicePayments(array_column($rows, 'id'));
         foreach ($rows as $i => $t) {
             $known = (int) $t['paid_known'] === 1;
-            $rem = bcsub((string) $t['amount'], (string) $t['paid'], 2);
-            $open = bccomp($rem, '0.004', 3) > 0;
+            $rem = \App\Services\ForecastService::dropTiny(bcsub((string) $t['amount'], (string) $t['paid'], 2));
+            $open = bccomp($rem, '0', 2) > 0;
             $stat = !$known ? 'Perlu konfirmasi' : (!$open ? 'Lunas' : (bccomp((string) $t['paid'], '0', 2) > 0 ? 'Sebagian' : 'Belum dibayar'));
             if ($known && $open && $t['due_date'] && $t['due_date'] < $today) { $stat .= ' · lewat tempo'; }
             $items = \App\Controllers\InvoiceController::itemsOf($t);
@@ -1371,5 +1377,165 @@ final class ExportBuilder
                 $r++;
             }
         }
+    }
+
+    /* ================= JURNAL: Jurnal Umum, Buku Besar, Neraca Saldo ================= */
+    private static function jrHead(Sheet $s, Document $doc, array $cols, string $title, string $sub, array $pending): int
+    {
+        $n = count($cols);
+        $s->paper = 'legal';
+        $s->set(1, 1, strtoupper($title) . ' ' . strtoupper($doc->company), ['size' => 14, 'bold' => true, 'h' => 'center'])->merge(1, 1, 1, $n)->height(1, 23.25);
+        $s->set(2, 1, $sub, ['size' => 10, 'italic' => true, 'h' => 'center'])->merge(2, 1, 2, $n);
+        // angka belum lengkap selama masih ada catatan tanpa akun: tulis di kertasnya, bukan hanya di layar
+        if ($pending['n'] > 0) {
+            $s->set(3, 1, 'Belum lengkap: ' . $pending['n'] . ' catatan belum dijurnal karena akunnya belum dipetakan (masuk ' . money($pending['in']) . ', keluar ' . money($pending['out']) . ').', ['size' => 10, 'bold' => true, 'color' => 'C00000', 'h' => 'center'])->merge(3, 1, 3, $n);
+        }
+        $h = ['font' => 'Calibri', 'size' => 10, 'bold' => true, 'border' => 'lrtb', 'h' => 'center', 'v' => 'center', 'fill' => self::HDR, 'wrap' => true];
+        foreach ($cols as $i => $t) {
+            $s->set(4, $i + 1, $t, $h);
+        }
+        $s->height(4, 20);
+        $s->repeatRows = [4, 4];
+        $s->freezeRow = 4;
+        return 5;
+    }
+
+    private static function generalJournal(Document $doc, Request $req): void
+    {
+        set_time_limit(120);
+        [$from, $to] = \App\Controllers\JournalController::periodFrom($req);
+        $src = $req->str('src');
+        $src = isset(\App\Services\JournalService::SRC_LABEL[$src]) ? $src : '';
+        $q = mb_substr($req->str('q'), 0, 100);
+        $list = \App\Services\JournalService::listing($from, $to, $src, $q);
+        if (!$list['rows']) {
+            return;
+        }
+        if (count($list['rows']) > self::MAX_ROWS / 3) {
+            throw new HttpException('Data terlalu banyak untuk dicetak sekaligus. Persempit periode.', 422);
+        }
+        $coa = \App\Services\JournalService::coa();
+        $note = ['Periode ' . self::period(['from' => $from, 'to' => $to])];
+        if ($src !== '') { $note[] = 'sumber ' . \App\Services\JournalService::SRC_LABEL[$src]; }
+        if ($q !== '') { $note[] = 'pencarian "' . $q . '"'; }
+        $s = $doc->add(new Sheet('Jurnal Umum'));
+        $s->widths([12, 15, 10, 36, 40, 20, 20]);
+        $r = self::jrHead($s, $doc, ['Tanggal', 'No. Bukti', 'Kode Akun', 'Nama Akun', 'Keterangan', 'Debit', 'Kredit'], 'Jurnal Umum', implode(' · ', $note), $list['pending']);
+        $first = $r;
+        $base = ['border' => 'lrtb', 'v' => 'top'];
+        foreach ($list['rows'] as $e) {
+            $start = $r;
+            foreach ($e['lines'] as $k => $l) {
+                $c = $coa[$l['coa']] ?? null;
+                $cr = bccomp($l['c'], '0', 2) > 0;
+                $s->date($r, 1, $k === 0 ? $e['date'] : null, $base + ['h' => 'center']);
+                $s->set($r, 2, $k === 0 ? (string) $e['code'] : '', $base);
+                $s->set($r, 3, $c['code'] ?? '?', $base + ['h' => 'center']);
+                // akun kredit dijorokkan, seperti penulisan jurnal pada umumnya
+                $s->set($r, 4, ($cr ? '      ' : '') . ($c['name'] ?? '(akun dihapus)'), $base + ['wrap' => true]);
+                $memo = (string) ($l['memo'] ?? '');
+                $s->set($r, 5, $k === 0 ? (string) $e['desc'] : ($memo !== $e['desc'] ? $memo : ''), $base + ['wrap' => true]);
+                $s->num($r, 6, bccomp($l['d'], '0', 2) > 0 ? $l['d'] : null, $base + ['fmt' => 'acc2']);
+                $s->num($r, 7, $cr ? $l['c'] : null, $base + ['fmt' => 'acc2']);
+                $r++;
+            }
+            for ($k = $start; $k < $r - 1; $k++) { $s->keep($k); }
+        }
+        $tot = ['bold' => true, 'fill' => self::CYAN, 'border' => 'lrtb', 'fmt' => 'acc2'];
+        $s->set($r, 1, 'TOTAL (' . count($list['rows']) . ' jurnal)', ['h' => 'center', 'fmt' => 'text'] + $tot)->paint($r, 2, 5, ['fmt' => 'text'] + $tot)->merge($r, 1, $r, 5);
+        $s->num($r, 6, $list['debit'], $tot, 'SUM(F' . $first . ':F' . ($r - 1) . ')');
+        $s->num($r, 7, $list['credit'], $tot, 'SUM(G' . $first . ':G' . ($r - 1) . ')');
+        $s->orient = 'landscape';
+    }
+
+    private static function generalLedger(Document $doc, Request $req): void
+    {
+        set_time_limit(120);
+        [$from, $to] = \App\Controllers\JournalController::periodFrom($req);
+        $coa = \App\Services\JournalService::coa();
+        $all = $req->str('coa') === 'semua';
+        $sel = $req->int('coa');
+        if (!$all && !isset($coa[$sel])) {
+            $sel = \App\Services\JournalService::pettyId();
+        }
+        $built = \App\Services\JournalService::build($to);
+        $blocks = [];
+        foreach ($all ? array_keys($coa) : [$sel] as $id) {
+            $led = \App\Services\JournalService::ledger((int) $id, $from, $to, $built);
+            if (!$all || $led['rows'] || bccomp($led['opening'], '0', 2) !== 0) {
+                $blocks[] = $led;
+            }
+        }
+        if (!$blocks) {
+            return;
+        }
+        if (array_sum(array_map(static fn($b) => count($b['rows']), $blocks)) > self::MAX_ROWS) {
+            throw new HttpException('Data terlalu banyak untuk dicetak sekaligus. Persempit periode.', 422);
+        }
+        $s = $doc->add(new Sheet('Buku Besar'));
+        $s->widths([12, 15, 40, 30, 20, 20, 21]);
+        $r = self::jrHead($s, $doc, ['Tanggal', 'No. Bukti', 'Keterangan', 'Akun Lawan', 'Debit', 'Kredit', 'Saldo'], 'Buku Besar', 'Periode ' . self::period(['from' => $from, 'to' => $to]), $blocks[0]['pending']);
+        $base = ['border' => 'lrtb', 'v' => 'top'];
+        $grp = ['bold' => true, 'size' => 12, 'fill' => self::YELLOW, 'border' => 'lrtb'];
+        foreach ($blocks as $b) {
+            $c = $b['coa'];
+            $s->set($r, 1, $c['code'] . ' — ' . $c['name'] . '  (saldo normal ' . (\App\Services\JournalService::normalDebit($c) ? 'debit' : 'kredit') . ')', $grp)->paint($r, 2, 7, $grp)->merge($r, 1, $r, 7)->height($r, 18)->keep($r);
+            $r++;
+            $s->set($r, 1, 'Saldo awal', $base + ['italic' => true])->paint($r, 2, 6, $base)->merge($r, 1, $r, 6)->keep($r);
+            $s->num($r, 7, $b['opening'], $base + ['fmt' => 'bal2']);
+            $r++;
+            $first = $r;
+            foreach ($b['rows'] as $row) {
+                $s->date($r, 1, $row['date'], $base + ['h' => 'center']);
+                $s->set($r, 2, (string) $row['code'], $base);
+                $s->set($r, 3, $row['desc'], $base + ['wrap' => true]);
+                $s->set($r, 4, $row['contra'], $base + ['wrap' => true]);
+                $s->num($r, 5, bccomp($row['d'], '0', 2) > 0 ? $row['d'] : null, $base + ['fmt' => 'acc2']);
+                $s->num($r, 6, bccomp($row['c'], '0', 2) > 0 ? $row['c'] : null, $base + ['fmt' => 'acc2']);
+                $s->num($r, 7, $row['bal'], $base + ['fmt' => 'bal2']);
+                $r++;
+            }
+            $tot = ['bold' => true, 'fill' => self::CYAN, 'border' => 'lrtb', 'fmt' => 'acc2'];
+            $s->set($r, 1, 'Total mutasi / saldo akhir', ['h' => 'right', 'fmt' => 'text'] + $tot)->paint($r, 2, 4, ['fmt' => 'text'] + $tot)->merge($r, 1, $r, 4);
+            $s->num($r, 5, $b['debit'], $tot, $b['rows'] ? 'SUM(E' . $first . ':E' . ($r - 1) . ')' : null);
+            $s->num($r, 6, $b['credit'], $tot, $b['rows'] ? 'SUM(F' . $first . ':F' . ($r - 1) . ')' : null);
+            $s->num($r, 7, $b['closing'], ['fmt' => 'bal2'] + $tot);
+            $r += 2;
+        }
+        $s->orient = 'landscape';
+    }
+
+    private static function trialBalance(Document $doc, Request $req): void
+    {
+        set_time_limit(120);
+        [$from, $to] = \App\Controllers\JournalController::periodFrom($req);
+        $t = \App\Services\JournalService::trial($from, $to);
+        if (!$t['rows']) {
+            return;
+        }
+        $s = $doc->add(new Sheet('Neraca Saldo'));
+        $s->widths([9, 34, 12, 20, 20, 20, 20, 20, 20]);
+        $r = self::jrHead($s, $doc, ['Kode', 'Nama Akun', 'Kelompok', 'Saldo Awal Debit', 'Saldo Awal Kredit', 'Mutasi Debit', 'Mutasi Kredit', 'Saldo Akhir Debit', 'Saldo Akhir Kredit'], 'Neraca Saldo', 'Periode ' . self::period(['from' => $from, 'to' => $to]), $t['pending']);
+        $s->height(4, 30);
+        $first = $r;
+        $base = ['border' => 'lrtb', 'v' => 'top'];
+        $cols = ['od', 'oc', 'd', 'c', 'ed', 'ec'];
+        foreach ($t['rows'] as $row) {
+            $s->set($r, 1, $row['code'], $base + ['h' => 'center']);
+            $s->set($r, 2, $row['name'], $base + ['wrap' => true]);
+            $s->set($r, 3, \App\Services\JournalService::TYPES[$row['type']] ?? $row['type'], $base);
+            foreach ($cols as $i => $k) {
+                $s->num($r, 4 + $i, bccomp($row[$k], '0', 2) === 0 ? null : $row[$k], $base + ['fmt' => 'acc2']);
+            }
+            $r++;
+        }
+        $tot = ['bold' => true, 'fill' => self::CYAN, 'border' => 'lrtb', 'fmt' => 'acc2'];
+        $s->set($r, 1, 'TOTAL', ['h' => 'center', 'fmt' => 'text'] + $tot)->paint($r, 2, 3, ['fmt' => 'text'] + $tot)->merge($r, 1, $r, 3);
+        foreach ($cols as $i => $k) {
+            $l = chr(ord('D') + $i);
+            $s->num($r, 4 + $i, $t['sum'][$k], $tot, 'SUM(' . $l . $first . ':' . $l . ($r - 1) . ')');
+        }
+        $s->set($r + 1, 1, $t['balanced'] ? 'Neraca saldo seimbang: total debit = total kredit.' : 'PERHATIAN: neraca saldo TIDAK seimbang.', ['size' => 10, 'italic' => true])->merge($r + 1, 1, $r + 1, 9);
+        $s->orient = 'landscape';
     }
 }

@@ -2,8 +2,8 @@
 $id = (int) $r['id'];
 $lampu = $r['kind'] === 'lampu';
 $known = (int) $r['paid_known'] === 1;
-$rem = bcsub((string) $r['amount'], (string) $r['paid'], 2);
-$open = bccomp($rem, '0.004', 3) > 0;
+$rem = \App\Services\ForecastService::dropTiny(bcsub((string) $r['amount'], (string) $r['paid'], 2));
+$open = bccomp($rem, '0', 2) > 0;
 $unissued = \App\Services\InvoiceIssueService::isSource($r['issue_status'] ?? null);   // Invoice Belum Terbit (sumber): bukan piutang; tanpa pembayaran/Proyeksi
 $done = ($r['issue_status'] ?? '') === 'selesai';
 $issRem = $unissued ? bcsub((string) $r['amount'], (string) $issuedAmt, 2) : '0.00';

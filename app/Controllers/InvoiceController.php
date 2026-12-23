@@ -84,10 +84,10 @@ final class InvoiceController extends Controller
             $w[] = '(' . implode(' OR ', $parts) . ')';
         }
         switch ($status) {
-            case 'open': $w[] = 'paid_known = 1 AND amount - paid > 0.004'; break;
-            case 'paid': $w[] = 'paid_known = 1 AND amount - paid <= 0.004'; break;
+            case 'open': $w[] = 'paid_known = 1 AND amount - paid > 499.99'; break;
+            case 'paid': $w[] = 'paid_known = 1 AND amount - paid <= 499.99'; break;
             case 'unknown': $w[] = 'paid_known = 0'; break;
-            case 'late': $w[] = 'paid_known = 1 AND amount - paid > 0.004 AND due_date IS NOT NULL AND due_date < ?'; $p[] = $today; break;
+            case 'late': $w[] = 'paid_known = 1 AND amount - paid > 499.99 AND due_date IS NOT NULL AND due_date < ?'; $p[] = $today; break;
         }
         return [' WHERE ' . implode(' AND ', $w), $p];
     }
@@ -135,10 +135,10 @@ final class InvoiceController extends Controller
         $tot = Db::one(
             'SELECT COALESCE(SUM(amount),0) a,
                     COALESCE(SUM(CASE WHEN paid_known = 1 THEN paid ELSE 0 END),0) p,
-                    COALESCE(SUM(CASE WHEN paid_known = 1 THEN GREATEST(amount - paid, 0) ELSE 0 END),0) o,
+                    COALESCE(SUM(CASE WHEN paid_known = 1 AND amount - paid > 499.99 THEN amount - paid ELSE 0 END),0) o,
                     COALESCE(SUM(paid_known = 0),0) un, COALESCE(SUM(CASE WHEN paid_known = 0 THEN amount ELSE 0 END),0) ua,
-                    COALESCE(SUM(paid_known = 1 AND amount - paid > 0.004 AND due_date IS NOT NULL AND due_date < ?),0) late_n,
-                    COALESCE(SUM(CASE WHEN paid_known = 1 AND amount - paid > 0.004 AND due_date IS NOT NULL AND due_date < ? THEN amount - paid ELSE 0 END),0) late_a
+                    COALESCE(SUM(paid_known = 1 AND amount - paid > 499.99 AND due_date IS NOT NULL AND due_date < ?),0) late_n,
+                    COALESCE(SUM(CASE WHEN paid_known = 1 AND amount - paid > 499.99 AND due_date IS NOT NULL AND due_date < ? THEN amount - paid ELSE 0 END),0) late_a
              FROM invoices' . $where,
             array_merge([$today, $today], $p)
         );

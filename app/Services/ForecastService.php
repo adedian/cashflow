@@ -22,6 +22,8 @@ final class ForecastService
 
     /** Nominal di bawah ini (mis. sisa 0,86 akibat pembulatan) dihilangkan dari Proyeksi: tidak tampil dan tidak dihitung. */
     public const MIN_AMOUNT = '500.00';
+    /** Piutang / Hutang: sisa terbuka hanya bila LEBIH dari ini (= minimal MIN_AMOUNT); di bawahnya dianggap lunas. */
+    public const OPEN_MIN = '499.99';
 
     public const STATUS_LABEL = [
         'belum' => 'Belum terealisasi',
@@ -81,6 +83,12 @@ final class ForecastService
     }
 
     /** Nominal sisa yang terlalu kecil untuk diproyeksikan (> 0 tetapi < MIN_AMOUNT). */
+    /** Sisa pembulatan (> 0 tetapi < MIN_AMOUNT) ditampilkan dan dijumlahkan sebagai nol; nilai lain apa adanya. */
+    public static function dropTiny(string $amount): string
+    {
+        return self::isTiny($amount) ? '0.00' : $amount;
+    }
+
     public static function isTiny(string $amount): bool
     {
         return bccomp($amount, '0', 2) > 0 && bccomp($amount, self::MIN_AMOUNT, 2) < 0;

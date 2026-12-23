@@ -289,7 +289,8 @@
     var render = function () {
       var target = map[String(party.value || '').trim().toLowerCase()];
       var from = acct && acct.selectedIndex >= 0 ? acct.options[acct.selectedIndex].text : '';
-      if (!target) { box.hidden = true; box.textContent = ''; return; }
+      // Pihak = rekening yang sedang dipakai: tidak ada mutasi lawan
+      if (!target || (acct && acct.value && from.trim() === target)) { box.hidden = true; box.textContent = ''; return; }
       var d = document.querySelector('input[name=direction]:checked');
       var what = d && d.value === 'in' ? 'keluar' : (d ? 'masuk' : 'berlawanan');
       box.hidden = false;

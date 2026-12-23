@@ -144,6 +144,41 @@ final class JournalService
         return $from === null ? $rows : array_values(array_filter($rows, static fn($p) => $p['date'] >= $from));
     }
 
+    /**
+     * Daftar Jurnal Umum tersaring (halaman & cetak): periode, sumber, kata kunci.
+     * @return array{rows:array,debit:string,credit:string,pending:array{n:int,in:string,out:string}}
+     */
+    public static function listing(string $from, string $to, string $src, string $q): array
+    {
+        $built = self::build($to);
+        $coa = self::coa();
+        $rows = [];
+        $td = '0.00';
+        $tc = '0.00';
+        $q = mb_strtolower($q);
+        foreach ($built['entries'] as $e) {
+            if ($e['date'] < $from || ($src !== '' && $e['src'] !== $src)) {
+                continue;
+            }
+            if ($q !== '') {
+                $hay = mb_strtolower($e['desc'] . ' ' . $e['code']);
+                foreach ($e['lines'] as $l) {
+                    $hay .= ' ' . mb_strtolower(($coa[$l['coa']]['code'] ?? '') . ' ' . ($coa[$l['coa']]['name'] ?? '') . ' ' . ($l['memo'] ?? '') . ' ' . ($l['code'] ?? ''));
+                }
+                if (mb_strpos($hay, $q) === false) {
+                    continue;
+                }
+            }
+            $rows[] = $e;
+            foreach ($e['lines'] as $l) {
+                $td = bcadd($td, $l['d'], 2);
+                $tc = bcadd($tc, $l['c'], 2);
+            }
+        }
+        $pending = array_filter($built['pending'], static fn($p) => $p['date'] >= $from);
+        return ['rows' => $rows, 'debit' => $td, 'credit' => $tc, 'pending' => self::pendingSum($pending)];
+    }
+
     /** @return array{n:int,in:string,out:string} */
     public static function pendingSum(array $pending): array
     {
@@ -186,7 +221,7 @@ final class JournalService
             $accName[(int) $a['id']] = (string) $a['name'];
         }
         $bankLine = static function (int $accId, string $d, string $c, ?string $memo = null) use (&$accCoa, &$accName): array {
-            $l = self::line($accCoa[$accId] ?? 0, $d, $c, $memo);
+            $l = self::signed($accCoa[$accId] ?? 0, 'd', bcsub($d, $c, 2), $memo);   // nominal minus membalik sisinya
             if ($l['coa'] === 0) {
                 $l['missing'] = ['t' => 'acc', 'id' => $accId, 'name' => $accName[$accId] ?? '?'];
             }
@@ -329,7 +364,7 @@ final class JournalService
             } else {
                 $lines = [$catLine($e['category_id'], $exp ? 'd' : 'c', $amt, (string) $e['description'])];
             }
-            $lines = $exp ? [...$lines, self::line($petty, '0.00', $amt)] : [self::line($petty, $amt, '0.00'), ...$lines];
+            $lines = $exp ? [...$lines, self::signed($petty, 'c', $amt)] : [self::signed($petty, 'd', $amt), ...$lines];
             $add(['key' => 'K' . $e['id'], 'date' => $e['entry_date'], 'code' => $e['voucher_code'], 'desc' => (string) $e['description'], 'src' => 'kaskecil', 'ref' => '/petty-cash/' . $e['id'], 'id' => (int) $e['id'], 'lines' => $lines],
                 $exp ? '0.00' : $amt, $exp ? $amt : '0.00');
         }
@@ -356,7 +391,7 @@ final class JournalService
      * Buku Besar satu akun: saldo awal (sebelum $from), mutasi per baris dalam periode dengan saldo berjalan, saldo akhir.
      * @return array{coa:array,opening:string,rows:array,debit:string,credit:string,closing:string,pending:array}
      */
-    public static function ledger(int $coaId, string $from, string $to): array
+    public static function ledger(int $coaId, string $from, string $to, ?array $built = null): array
     {
         $coa = self::coa()[$coaId] ?? null;
         if (!$coa) {
@@ -369,7 +404,8 @@ final class JournalService
         $run = null;
         $td = '0.00';
         $tc = '0.00';
-        $built = self::build($to);
+        $built ??= self::build($to);
+        $all = self::coa();
         foreach ($built['entries'] as $e) {
             foreach ($e['lines'] as $l) {
                 if ($l['coa'] !== $coaId) {
@@ -383,7 +419,13 @@ final class JournalService
                 $run = bcadd($run, $sign($l['d'], $l['c']), 2);
                 $td = bcadd($td, $l['d'], 2);
                 $tc = bcadd($tc, $l['c'], 2);
-                $rows[] = ['date' => $e['date'], 'code' => $l['code'] ?? $e['code'], 'desc' => $e['desc'] !== '' ? $e['desc'] : (string) ($l['memo'] ?? ''), 'src' => $e['src'], 'ref' => $e['ref'], 'd' => $l['d'], 'c' => $l['c'], 'bal' => $run];
+                $contra = [];
+                foreach ($e['lines'] as $o) {
+                    if ($o['coa'] !== $coaId && isset($all[$o['coa']])) {
+                        $contra[$o['coa']] = $all[$o['coa']]['code'] . ' ' . $all[$o['coa']]['name'];
+                    }
+                }
+                $rows[] = ['contra' => count($contra) > 1 ? 'Beberapa akun' : (string) reset($contra), 'date' => $e['date'], 'code' => $l['code'] ?? $e['code'], 'desc' => $e['desc'] !== '' ? $e['desc'] : (string) ($l['memo'] ?? ''), 'src' => $e['src'], 'ref' => $e['ref'], 'd' => $l['d'], 'c' => $l['c'], 'bal' => $run];
             }
         }
         return ['coa' => $coa, 'opening' => $opening, 'rows' => $rows, 'debit' => $td, 'credit' => $tc, 'closing' => $run ?? $opening, 'pending' => self::pendingSum($built['pending'])];

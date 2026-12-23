@@ -145,7 +145,7 @@ final class TransactionController extends Controller
         // dari tombol "Bayar Hutang" / "Terima Pembayaran" / "Realisasikan": isi referensi & data yang relevan (tetap dapat diubah)
         if ($ref = TxLinkService::parseRef($this->req->str('ref'))) {
             $s = TxLinkService::source($ref[0], $ref[1]);
-            if (!$s || $s['block'] || bccomp($s['remaining'], '0.004', 3) <= 0) {
+            if (!$s || $s['block'] || bccomp($s['remaining'], \App\Services\ForecastService::OPEN_MIN, 2) <= 0) {
                 $this->flash('warn', $s['block'] ?? ($s ? 'Sumber ini sudah lunas / terealisasi penuh; tidak ada sisa untuk dicatat.' : 'Referensi tidak ditemukan.'));
             } else {
                 $t['direction'] = $s['direction'];

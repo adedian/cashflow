@@ -41,7 +41,7 @@ final class LinkService
             return;
         }
         $rem = bcsub((string) $d['amount'], (string) $d['paid'], 2);
-        $rem = bccomp($rem, self::EPS, 3) > 0 ? $rem : '0.00';
+        $rem = bccomp($rem, ForecastService::OPEN_MIN, 2) > 0 ? $rem : '0.00';
         $active = $d['voided_at'] === null;
         self::applySync((int) $d['forecast_item_id'], 'Hutang ' . $d['supplier'], $active && $rem === '0.00', $active ? $rem : null, $active ? $d['due_date'] : null);
     }
@@ -55,7 +55,7 @@ final class LinkService
         }
         $known = (int) $i['paid_known'] === 1;
         $rem = bcsub((string) $i['amount'], (string) $i['paid'], 2);
-        $rem = bccomp($rem, self::EPS, 3) > 0 ? $rem : '0.00';
+        $rem = bccomp($rem, ForecastService::OPEN_MIN, 2) > 0 ? $rem : '0.00';
         self::applySync((int) $i['forecast_item_id'], 'Piutang ' . $i['customer'], $known && $rem === '0.00', $known ? $rem : null, $i['due_date']);
     }
 
@@ -245,7 +245,7 @@ final class LinkService
             $fids
         ) as $r) {
             $rem = bcsub((string) $r['amount'], (string) $r['paid'], 2);
-            $open = bccomp($rem, self::EPS, 3) > 0;
+            $open = bccomp($rem, ForecastService::OPEN_MIN, 2) > 0;
             $rem = $open ? $rem : '0.00';
             $out[(int) $r['fid']] = [
                 'type' => 'debt', 'id' => (int) $r['id'], 'label' => (DebtService::CATEGORIES[$r['category']] ?? 'Hutang') . ' ' . $r['supplier'], 'href' => '/debts/' . (int) $r['id'], 'remaining' => $rem,
@@ -261,7 +261,7 @@ final class LinkService
         ) as $r) {
             $known = (int) $r['paid_known'] === 1;
             $rem = bcsub((string) $r['amount'], (string) $r['paid'], 2);
-            $open = bccomp($rem, self::EPS, 3) > 0;
+            $open = bccomp($rem, ForecastService::OPEN_MIN, 2) > 0;
             $rem = $open ? $rem : '0.00';
             $out[(int) $r['fid']] = [
                 'type' => 'invoice', 'id' => (int) $r['id'], 'label' => 'Piutang ' . $r['customer'], 'href' => '/invoices/' . (int) $r['id'], 'remaining' => $known ? $rem : (string) $r['amount'],
@@ -345,7 +345,7 @@ final class LinkService
                     return null;
                 }
                 $rem = bcsub((string) $d['amount'], (string) $d['paid'], 2);
-                if (bccomp($rem, self::EPS, 3) <= 0) {
+                if (bccomp($rem, ForecastService::OPEN_MIN, 2) <= 0) {
                     return null;
                 }
                 $desc = mb_substr(trim($d['supplier'] . (($d['description'] ?? '') !== '' ? ' — ' . $d['description'] : '')), 0, 500);
@@ -375,7 +375,7 @@ final class LinkService
                     return null;
                 }
                 $rem = bcsub((string) $i['amount'], (string) $i['paid'], 2);
-                if (bccomp($rem, self::EPS, 3) <= 0) {
+                if (bccomp($rem, ForecastService::OPEN_MIN, 2) <= 0) {
                     return null;
                 }
                 $desc = mb_substr(trim($i['customer'] . (($i['invoice_no'] ?? '') !== '' ? ' — ' . ($i['kind'] === 'lampu' ? 'SJ ' : 'Invoice no. ') . $i['invoice_no'] : (($i['proforma_no'] ?? '') !== '' ? ' — Proforma no. ' . $i['proforma_no'] : ''))

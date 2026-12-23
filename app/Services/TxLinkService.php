@@ -453,7 +453,7 @@ final class TxLinkService
         $ownId = static fn(string $t) => $own && !$own['legacy'] && $own['type'] === $t ? $own['id'] : 0;
 
         if ($dir === 'in') {
-            $w = 'i.issue_status = "terbit" AND i.paid_known = 1 AND (i.amount - i.paid + COALESCE((SELECT SUM(p.amount) FROM invoice_payments p JOIN transactions t ON t.id = p.transaction_id WHERE p.invoice_id = i.id AND p.transaction_id = ? AND t.voided_at IS NULL), 0) > 0.004 OR i.id = ?)';
+            $w = 'i.issue_status = "terbit" AND i.paid_known = 1 AND (i.amount - i.paid + COALESCE((SELECT SUM(p.amount) FROM invoice_payments p JOIN transactions t ON t.id = p.transaction_id WHERE p.invoice_id = i.id AND p.transaction_id = ? AND t.voided_at IS NULL), 0) > 499.99 OR i.id = ?)';
             $p = [$ex, $ownId('invoice')];
             if ($party !== '') {
                 $w .= " AND (TRIM(i.customer) IN ($nameIn) OR i.id = ?)";
@@ -469,7 +469,7 @@ final class TxLinkService
                 }
             }
         } else {
-            $w = 'd.voided_at IS NULL AND (d.amount - COALESCE((SELECT SUM(p.amount) FROM debt_payments p LEFT JOIN transactions t ON t.id = p.transaction_id WHERE p.debt_id = d.id AND (p.transaction_id IS NULL OR (t.voided_at IS NULL AND p.transaction_id <> ?))), 0) > 0.004 OR d.id = ?)';
+            $w = 'd.voided_at IS NULL AND (d.amount - COALESCE((SELECT SUM(p.amount) FROM debt_payments p LEFT JOIN transactions t ON t.id = p.transaction_id WHERE p.debt_id = d.id AND (p.transaction_id IS NULL OR (t.voided_at IS NULL AND p.transaction_id <> ?))), 0) > 499.99 OR d.id = ?)';
             $p = [$ex, $ownId('debt')];
             if ($party !== '') {
                 $w .= " AND (TRIM(d.supplier) IN ($nameIn) OR d.id = ?)";

@@ -94,7 +94,7 @@ final class ReminderService
         $debts = Db::all(
             "SELECT d.id, d.category, d.supplier, d.description, d.ref_no, d.source_account, d.due_date, d.amount AS total, COALESCE(p.paid, 0) AS paid, d.amount - COALESCE(p.paid, 0) AS remaining
              FROM debts d LEFT JOIN (" . TxLinkService::DEBT_PAID_SUB . ") p ON p.debt_id = d.id
-             WHERE d.voided_at IS NULL AND d.category = 'usaha' AND d.due_date IS NOT NULL AND d.due_date <= ? AND d.amount - COALESCE(p.paid, 0) > 0.004
+             WHERE d.voided_at IS NULL AND d.category = 'usaha' AND d.due_date IS NOT NULL AND d.due_date <= ? AND d.amount - COALESCE(p.paid, 0) > 499.99
              ORDER BY d.due_date, d.id",
             [$until]
         );
@@ -111,7 +111,7 @@ final class ReminderService
         $inv = Db::all(
             "SELECT i.id, i.kind, i.customer, i.invoice_no, i.proforma_no, i.project_name, i.description, i.due_date, i.amount AS total, i.paid, i.amount - i.paid AS remaining
              FROM invoices i
-             WHERE i.issue_status = 'terbit' AND i.paid_known = 1 AND i.due_date IS NOT NULL AND i.due_date <= ? AND i.amount - i.paid > 0.004
+             WHERE i.issue_status = 'terbit' AND i.paid_known = 1 AND i.due_date IS NOT NULL AND i.due_date <= ? AND i.amount - i.paid > 499.99
              ORDER BY i.due_date, i.id",
             [$until]
         );
