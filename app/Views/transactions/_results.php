@@ -64,7 +64,7 @@ $net = bcsub($res['sum_debit'], $res['sum_credit'], 2);
         $vc = in_array($vp, ['BM', 'BML'], true) ? ' vc-in' : (in_array($vp, ['BK', 'BKL'], true) ? ' vc-out' : ''); ?>
         <td data-label="Nomor Bukti" class="nowrap c-code"><?php if (can_export() && !$void && !empty($t['voucher_code'])): /* klik Nomor Bukti = pratinjau/cetak bukti BK/BM transaksi ini (pakai dialog Cetak Detail) */ ?><a href="#" class="code-print<?= $vc ?>" data-export="bukti" data-export-title="Bukti Bank (BK/BM)" data-export-query="ids=<?= (int) $t['id'] ?>" title="Cetak bukti <?= e($t['voucher_code']) ?>"><?= e($t['voucher_code']) ?></a><?php else: ?><span class="<?= trim($vc) ?>"><?= e($t['voucher_code'] ?? '') ?></span><?php endif; ?></td>
         <td data-label="Rekening Lawan" class="c-party">
-          <?= e($t['counterparty'] ?? '') ?>
+          <?= e(\App\Services\PettyCashService::partyName($t)) ?>
           <?php if ($isAdmin && !empty($t['counterparty_detail'])): ?><div class="sub"><?= e(cp_label($t['counterparty_detail'])) ?></div>
           <?php elseif ($isAdmin && !empty($t['src_detail'])): ?><div class="sub"><?= e($t['src_detail']) ?></div><?php endif; ?>
         </td>

@@ -273,7 +273,7 @@ final class JournalService
         foreach (Db::all('SELECT i.transaction_id, i.description, i.category_id, i.amount FROM transaction_items i JOIN transactions t ON t.id = i.transaction_id WHERE t.voided_at IS NULL' . $w . ' ORDER BY i.transaction_id, i.line_no', $p) as $i) {
             $items[(int) $i['transaction_id']][] = $i;
         }
-        $txs = Db::all('SELECT t.id, t.tx_date, t.voucher_code, t.description, t.debit, t.credit, t.account_id, t.category_id, t.mirror_of FROM transactions t WHERE t.voided_at IS NULL' . $w . ' ORDER BY t.tx_date, t.id', $p);
+        $txs = Db::all('SELECT t.id, t.tx_date, t.voucher_code, t.description, t.debit, t.credit, t.account_id, t.category_id, t.mirror_of, t.counterparty FROM transactions t WHERE t.voided_at IS NULL' . $w . ' ORDER BY t.tx_date, t.id', $p);
         $byId = [];
         foreach ($txs as $t) {
             $byId[(int) $t['id']] = $t;
@@ -288,6 +288,7 @@ final class JournalService
                 $merged[(int) $t['id']] = true;
             }
         }
+        $petty = self::pettyId();
         foreach ($txs as $t) {
             if (isset($merged[(int) $t['id']])) {
                 continue;   // dijurnal bersama transaksi asalnya
@@ -315,6 +316,10 @@ final class JournalService
                     }
                 }
             } else {
+                // Pihak "Kas Kecil" = dananya masuk buku Kas Kecil, apa pun kategorinya: lawannya akun Kas Kecil
+                $contra = strcasecmp(trim((string) $t['counterparty']), PettyCashService::BANK_CATEGORY) === 0
+                    ? static fn($catId, string $side, string $amt, ?string $memo = null): array => self::signed($petty, $side, $amt, $memo)
+                    : $catLine;
                 $its = $items[(int) $t['id']] ?? [];
                 $sum = '0.00';
                 foreach ($its as $i) {
@@ -323,15 +328,15 @@ final class JournalService
                 $net = bcsub($deb, $cre, 2);   // >0 masuk bersih, <0 keluar bersih
                 if ($its && ($in xor $outv) && bccomp(ltrim($sum, '-'), ltrim($net, '-'), 2) === 0) {
                     foreach ($its as $i) {
-                        $lines[] = $catLine($i['category_id'] ?? $t['category_id'], $in ? 'c' : 'd', (string) $i['amount'], (string) $i['description']);
+                        $lines[] = $contra($i['category_id'] ?? $t['category_id'], $in ? 'c' : 'd', (string) $i['amount'], (string) $i['description']);
                     }
                 } else {
                     // data lama/impor atau nilai masuk & keluar sekaligus: satu baris lawan untuk selisih tiap sisi
                     if ($in) {
-                        $lines[] = $catLine($t['category_id'], 'c', $deb, (string) $t['description']);
+                        $lines[] = $contra($t['category_id'], 'c', $deb, (string) $t['description']);
                     }
                     if ($outv) {
-                        $lines[] = $catLine($t['category_id'], 'd', $cre, (string) $t['description']);
+                        $lines[] = $contra($t['category_id'], 'd', $cre, (string) $t['description']);
                     }
                 }
             }
@@ -341,8 +346,7 @@ final class JournalService
             $add(['key' => 'T' . $t['id'], 'date' => $t['tx_date'], 'code' => $t['voucher_code'], 'desc' => (string) $t['description'], 'src' => 'transaksi', 'ref' => '/transactions/' . $t['id'], 'id' => (int) $t['id'], 'lines' => $lines], $deb, $cre);
         }
 
-        // Kas Kecil (isi ulang sudah dijurnal oleh transaksi banknya)
-        $petty = self::pettyId();
+        // Kas Kecil (dana dari bank, termasuk isi ulang lama, sudah dijurnal oleh transaksi banknya)
         $pItems = [];   // baris uraian per catatan (kategori per baris)
         foreach (Db::all("SELECT i.entry_id, i.description, i.category_id, i.amount FROM petty_cash_items i JOIN petty_cash_entries e ON e.id = i.entry_id WHERE e.voided_at IS NULL AND e.kind <> 'topup'" . ($to !== null ? ' AND e.entry_date <= ?' : '') . ' ORDER BY i.entry_id, i.line_no', $p) as $i) {
             $pItems[(int) $i['entry_id']][] = $i;

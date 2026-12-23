@@ -117,6 +117,6 @@ $opts = static function (?int $sel) use ($coa): string {
     </section>
   </div>
   <div class="mt-2" style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" data-no-lock>Simpan pemetaan</button></div>
-  <p class="help mt-1">Mutasi Masuk: <b>Debit</b> akun rekening, <b>Kredit</b> akun kategori. Mutasi Keluar: <b>Debit</b> akun kategori, <b>Kredit</b> akun rekening. Transfer otomatis antar rekening: <b>Debit</b> rekening penerima, <b>Kredit</b> rekening sumber. Isi ulang Kas Kecil memakai kategori “Isi Kas Kecil” → akun <b>112000 Kas Kecil</b>. Yang belum dipetakan tidak dijurnal.</p>
+  <p class="help mt-1">Mutasi Masuk: <b>Debit</b> akun rekening, <b>Kredit</b> akun kategori. Mutasi Keluar: <b>Debit</b> akun kategori, <b>Kredit</b> akun rekening. Transfer otomatis antar rekening: <b>Debit</b> rekening penerima, <b>Kredit</b> rekening sumber. Dana Kas Kecil dari bank memakai kategori “Kas Kecil” → akun <b>112000 Kas Kecil</b>. Yang belum dipetakan tidak dijurnal.</p>
 </form>
 <?php endif; ?>

@@ -294,7 +294,7 @@ final class ExportBuilder
                 $monthRows[$r] = true;
                 $r++;
             }
-            $party = (string) ($t['counterparty'] ?? '');
+            $party = \App\Services\PettyCashService::partyName($t);
             if ($isAdmin && !empty($t['counterparty_detail'])) {
                 $party .= ($party !== '' ? ' - ' : '') . cp_label($t['counterparty_detail']);
             }
@@ -344,7 +344,7 @@ final class ExportBuilder
     /**
      * Buku Kas Kecil dengan tata letak sama seperti Mutasi Bank (judul bulan kuning + saldo awal bulan, satu baris per uraian, DEBIT = masuk,
      * KREDIT = keluar, SALDO AKHIR berjalan, baris TOTAL biru muda). Kolom disesuaikan isi Kas Kecil: tanpa No. Invoice & No. PO;
-     * kolom pihak memuat penerima/pengambil (isi ulang: rekening bank sumber). Catatan yang dibatalkan tidak dicetak.
+     * kolom pihak memuat penerima/pengambil (dari bank: penerima + rekening sumber). Catatan yang dibatalkan tidak dicetak.
      */
     private static function pettyCash(Document $doc, Request $req): void
     {
@@ -380,7 +380,7 @@ final class ExportBuilder
         $lastRun = null;
         $base = ['border' => 'lrtb'];
         foreach ($book['rows'] as $t) {
-            $in = \App\Services\PettyCashService::isIn($t['kind']);
+            $in = $t['is_in'];
             $ym = substr((string) $t['entry_date'], 0, 7);
             if ($ym !== $month) {
                 $month = $ym;
@@ -396,7 +396,11 @@ final class ExportBuilder
                 $monthRows[$r] = true;
                 $r++;
             }
-            $party = $t['kind'] === 'topup' ? 'Isi ulang dari ' . (string) ($t['source_name'] ?? '') : (string) ($t['counterparty'] ?? '');
+            $party = (string) ($t['counterparty'] ?? '');
+            if ($t['from_bank']) {
+                $src = ($in ? 'Dari ' : 'Setor ke ') . (string) ($t['source_name'] ?? '');
+                $party = $party !== '' ? $party . ' (' . $src . ')' : $src;
+            }
             $amt = (string) $t['amount'];
             $s->date($r, 2, $t['entry_date'], $base + ['h' => 'center']);
             $s->set($r, 3, $t['voucher_code'] ?? '', $base + ['h' => 'left']);

@@ -1,12 +1,12 @@
 <?php
-/** @var array $book @var string $from @var string $to @var string $kind @var string $q @var string $status @var bool $includeVoid @var bool $lock @var string $balance @var string $open @var ?string $openDate @var bool $isAdmin @var bool $canCreate */
+/** @var array $book @var string $from @var string $to @var string $kind @var string $q @var string $status @var bool $includeVoid @var bool $lock @var string $balance @var string $open @var ?string $openDate @var bool $isAdmin @var bool $canCreate @var bool $canViewTx */
 $kinds = \App\Services\PettyCashService::KINDS;
 $pill = ['expense' => 'pill-red', 'topup' => 'pill-blue', 'other_in' => 'pill-green'];
 ?>
-<section class="grid g-4 mb-2">
+<section class="grid g-4 mb-2" id="pcStats">
   <div class="card"><div class="stat"><div class="k">Saldo kas kecil saat ini</div><div class="v num <?= bccomp($balance, '0', 2) < 0 ? 'neg' : '' ?>"><?= e(money($balance)) ?></div><div class="d">Saldo awal <?= e(money($open)) ?><?= $openDate ? ' (' . e(fmt_date($openDate)) . ')' : ' — belum diatur' ?></div></div></div>
   <div class="card"><div class="stat"><div class="k">Saldo awal periode</div><div class="v num"><?= e(money($book['opening'])) ?></div><div class="d"><?= e(fmt_date($from)) ?></div></div></div>
-  <div class="card"><div class="stat"><div class="k">Masuk periode</div><div class="v num pos"><?= e(money($book['in'])) ?></div><div class="d">isi ulang + penerimaan lain</div></div></div>
+  <div class="card"><div class="stat"><div class="k">Masuk periode</div><div class="v num pos"><?= e(money($book['in'])) ?></div><div class="d">dari bank + penerimaan lain</div></div></div>
   <div class="card"><div class="stat"><div class="k">Keluar periode</div><div class="v num neg"><?= e(money($book['out'])) ?></div><div class="d">saldo akhir periode <?= e(money($book['closing'])) ?></div></div></div>
 </section>
 
@@ -35,18 +35,20 @@ $pill = ['expense' => 'pill-red', 'topup' => 'pill-blue', 'other_in' => 'pill-gr
   <?php if ($lock): ?><p class="help mb-0 mt-1">Tutup bulan aktif: periode dikunci ke bulan berjalan (<?= e(fmt_date($from)) ?> – <?= e(fmt_date($to)) ?>).</p><?php endif; ?>
 </section>
 
-<section class="card card-flush mt-2">
+<section class="card card-flush mt-2" id="pcBook">
   <div class="table-wrap"><table class="tbl">
     <thead><tr><th>Tanggal</th><th>Kode bukti</th><th>Jenis</th><th>Uraian</th><th>Penerima / sumber</th><th>Kategori / proyek</th><th class="r">Masuk</th><th class="r">Keluar</th><th class="r">Saldo</th></tr></thead>
     <tbody>
       <tr class="group"><td colspan="8">Saldo awal periode</td><td class="r num"><?= e(money($book['opening'])) ?></td></tr>
-      <?php foreach ($book['rows'] as $r): $void = $r['voided_at'] !== null; $in = \App\Services\PettyCashService::isIn($r['kind']); ?>
+      <?php foreach ($book['rows'] as $r): $void = $r['voided_at'] !== null; $in = $r['is_in']; $bank = $r['from_bank'];
+        $code = $r['voucher_code'] ?: '#' . (int) ($bank ? $r['transaction_id'] : $r['id']);
+        $href = $bank ? ($canViewTx ? url('/transactions/' . (int) $r['transaction_id']) : null) : url('/petty-cash/' . (int) $r['id']); ?>
       <tr class="<?= $void ? 'voided' : '' ?>">
         <td class="nowrap"><?= e(fmt_date($r['entry_date'])) ?></td>
-        <td class="nowrap"><a href="<?= e(url('/petty-cash/' . (int) $r['id'])) ?>"><?= e($r['voucher_code'] ?: '#' . (int) $r['id']) ?></a></td>
-        <td><span class="pill <?= e($pill[$r['kind']] ?? 'pill-gray') ?>"><?= e($kinds[$r['kind']] ?? $r['kind']) ?></span><?= $void ? ' <span class="pill pill-gray">Dibatalkan</span>' : '' ?><?php if (!empty($r['incomplete'])): ?> <span class="pill pill-red" title="Data catatan ini belum lengkap">Belum komplit</span><?php endif; ?></td>
+        <td class="nowrap"><?php if ($href): ?><a href="<?= e($href) ?>"<?= $bank ? ' title="Buka di Transaksi"' : '' ?>><?= e($code) ?></a><?php else: ?><?= e($code) ?><?php endif; ?></td>
+        <td><span class="pill nowrap <?= e($pill[$r['kind']] ?? 'pill-gray') ?>"><?= e($kinds[$r['kind']] ?? $r['kind']) ?></span><?= $void ? ' <span class="pill pill-gray">Dibatalkan</span>' : '' ?><?php if (!empty($r['incomplete'])): ?> <span class="pill pill-red" title="Data catatan ini belum lengkap">Belum komplit</span><?php endif; ?></td>
         <td><?= e($r['description']) ?><?php if ($r['note'] && (int) $r['line_no'] === 1): ?><div class="sub"><?= e($r['note']) ?></div><?php endif; ?></td>
-        <td><?= e($r['kind'] === 'topup' ? ($r['source_name'] ?? '') : ($r['counterparty'] ?? '')) ?></td>
+        <td><?php if ($bank): ?><?= e($r['counterparty'] ?: $r['source_name']) ?><?php if ($r['counterparty']): ?><div class="sub"><?= e($r['source_name']) ?></div><?php endif; ?><?php else: ?><?= e($r['counterparty'] ?? '') ?><?php endif; ?></td>
         <td><?= e($r['category_name'] ?? '') ?><?php if (!empty($r['project_name'])): ?><div class="sub"><?= e($r['project_name']) ?></div><?php endif; ?></td>
         <td class="r num pos"><?= $in ? e(money($r['amount'], false)) : '' ?></td>
         <td class="r num neg"><?= !$in ? e(money($r['amount'], false)) : '' ?></td>
@@ -58,9 +60,7 @@ $pill = ['expense' => 'pill-red', 'topup' => 'pill-blue', 'other_in' => 'pill-gr
     </tbody></table></div>
 </section>
 
-<?php if ($canCreate): ?>
-<p class="help mt-1">Tambah: <a href="<?= e(url('/petty-cash/new?kind=expense')) ?>">pengeluaran</a> · <a href="<?= e(url('/petty-cash/new?kind=topup')) ?>">isi ulang dari bank</a> (otomatis membuat Transaksi keluar di bank) · <a href="<?= e(url('/petty-cash/new?kind=other_in')) ?>">penerimaan lain</a>.</p>
-<?php endif; ?>
+<p class="help mt-1">Dana dari bank masuk otomatis: cukup catat di Transaksi dengan kategori “Kas Kecil” (atau Pihak “Kas Kecil”).<?php if ($canCreate): ?> Tambah: <a href="<?= e(url('/petty-cash/new?kind=expense')) ?>">pengeluaran</a> · <a href="<?= e(url('/petty-cash/new?kind=other_in')) ?>">penerimaan lain</a>.<?php endif; ?></p>
 
 <?php if ($isAdmin): ?>
 <section class="card mt-2">
@@ -71,6 +71,6 @@ $pill = ['expense' => 'pill-red', 'topup' => 'pill-blue', 'other_in' => 'pill-gr
     <div class="field"><label for="od">Per tanggal</label><input class="input" type="date" id="od" name="opening_date" value="<?= e($openDate ?? date('Y-m-d')) ?>" required></div>
     <div class="field" style="flex:0 0 auto"><button class="btn" type="submit">Simpan saldo awal</button></div>
   </form>
-  <p class="help mt-1 mb-0">Hanya Super Admin. Saldo kas kecil = saldo awal + masuk − keluar (catatan yang dibatalkan tidak dihitung).</p>
+  <p class="help mt-1 mb-0">Hanya Super Admin. Saldo kas kecil = saldo awal + masuk − keluar (yang dibatalkan tidak dihitung). Transaksi bank sebelum tanggal saldo awal tidak ikut dihitung.</p>
 </section>
 <?php endif; ?>

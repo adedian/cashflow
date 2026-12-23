@@ -1,13 +1,12 @@
 <?php
-/** @var array $t @var array $lineRows @var array $errors @var ?int $id @var array $accounts @var array $categories @var array $projects @var string $balance */
-$kinds = \App\Services\PettyCashService::KINDS;
+/** @var array $t @var array $lineRows @var array $errors @var ?int $id @var array $categories @var array $projects @var string $balance */
+$kinds = \App\Services\PettyCashService::FORM_KINDS;
 $kindLabels = \App\Models\Lookup::KIND_LABEL;
 $v = static fn(string $k, $d = '') => $t[$k] ?? $d;
 $fe = static fn(string $k) => isset($errors[$k]) ? '<div class="err">' . e($errors[$k]) . '</div>' : '';
 $action = $id ? url('/petty-cash/' . $id) : url('/petty-cash');
 $kind = (string) $v('kind', 'expense');
-$locked = $id && $kind === 'topup';   // isi ulang: tanggal, jumlah & bank sumber terkunci (sudah jadi transaksi bank)
-// baris uraian (pengeluaran / penerimaan lain): uraian + kategori + proyek + jumlah per baris; total = Σ jumlah
+// baris uraian: uraian + kategori + proyek + jumlah per baris; total = Σ jumlah
 $lineRows = $lineRows ?: [['description' => '', 'category_id' => '', 'project_id' => '', 'amount' => '']];
 $lineTotal = '0.00';
 foreach ($lineRows as $lr) {
@@ -62,13 +61,9 @@ $renderLine = static function (array $r) use ($catHtml, $projHtml): string {
       </div>
       <div class="field">
         <label for="entry_date">Tanggal <span class="req">*</span></label>
-        <input class="input" type="date" id="entry_date" name="entry_date" value="<?= e($v('entry_date')) ?>" required<?= $locked ? ' readonly' : '' ?>><?= $fe('entry_date') ?>
+        <input class="input" type="date" id="entry_date" name="entry_date" value="<?= e($v('entry_date')) ?>" required><?= $fe('entry_date') ?>
       </div>
-      <div class="field" data-kind-only="topup">
-        <label for="amount">Jumlah (Rp) <span class="req">*</span></label>
-        <input class="input num" id="amount" name="amount" inputmode="decimal" autocomplete="off" value="<?= e($v('amount')) ?>" placeholder="mis. 500.000"<?= $locked ? ' readonly' : '' ?>><?= $fe('amount') ?>
-      </div>
-      <div class="field" data-kind-only="expense other_in">
+      <div class="field">
         <label for="pcTotal">Total (Rp)</label>
         <input class="input num" type="text" id="pcTotal" value="<?= e(money($lineTotal, false)) ?>" readonly tabindex="-1" aria-live="polite">
         <span class="help">Dihitung otomatis dari jumlah semua uraian.</span>
@@ -78,11 +73,7 @@ $renderLine = static function (array $r) use ($catHtml, $projHtml): string {
         <input class="input" id="voucher_code" type="text" value="<?= e($v('voucher_code')) ?>" readonly tabindex="-1" placeholder="Otomatis saat disimpan" data-vc-preview="<?= $id ? '0' : '1' ?>" aria-live="polite">
         <span class="help">KK = kas kecil keluar, KM = kas kecil masuk; nomor pasti ditetapkan saat disimpan.</span>
       </div>
-      <div class="field full" data-kind-only="topup">
-        <label for="description">Uraian <span class="req">*</span></label>
-        <input class="input" id="description" name="description" maxlength="500" value="<?= e($kind === 'topup' ? $v('description') : '') ?>" placeholder="mis. Isi ulang kas kecil bulan Desember"><?= $fe('description') ?>
-      </div>
-      <div class="field full" data-kind-only="expense other_in">
+      <div class="field full">
         <label>Uraian <span class="req">*</span></label>
         <div class="lines lines-petty" id="pcLines" data-max="<?= (int) \App\Services\PettyCashService::MAX_LINES ?>">
           <div class="line-head" aria-hidden="true"><span>Uraian</span><span>Kategori</span><span>Proyek</span><span class="r">Jumlah (Rp)</span><span></span></div>
@@ -95,7 +86,7 @@ $renderLine = static function (array $r) use ($catHtml, $projHtml): string {
         <span class="help">Setiap uraian punya kategori, proyek, dan jumlahnya sendiri (mis. beli ATK, parkir, bensin dalam satu bukti). Jumlah boleh negatif untuk potongan: awali dengan tanda −. Total dijumlahkan otomatis.</span>
         <?= $fe('items') ?><?= $fe('description') ?><?= $fe('category_id') ?><?= $fe('project_id') ?>
       </div>
-      <div class="field" data-kind-only="expense other_in">
+      <div class="field">
         <label for="counterparty">Penerima / pengambil / penyetor</label>
         <?php $curParty = trim((string) $v('counterparty')); $partyNames = array_column($parties, 'name'); ?>
         <div class="field-pick"><select class="input" id="counterparty" name="counterparty" data-combo data-combo-create="/api/parties" data-combo-placeholder="Ketik untuk mencari pihak…">
@@ -104,14 +95,6 @@ $renderLine = static function (array $r) use ($catHtml, $projHtml): string {
           <?php foreach ($partyNames as $pn): ?><option value="<?= e($pn) ?>" <?= mb_strtolower($pn) === mb_strtolower($curParty) ? 'selected' : '' ?>><?= e($pn) ?></option><?php endforeach; ?>
         </select></div><?= $fe('counterparty') ?>
         <span class="help">Tidak ada di daftar? Ketik namanya lalu pilih “Tambah” — otomatis masuk <a href="<?= e(url('/master?tab=parties')) ?>">Master Data → Customer</a> dan bisa dipakai di Transaksi.</span>
-      </div>
-      <div class="field" data-kind-only="topup">
-        <label for="source_account_id">Rekening bank sumber <span class="req">*</span></label>
-        <select class="input" id="source_account_id" name="source_account_id" data-combo<?= $locked ? ' disabled' : '' ?>>
-          <option value="">— pilih —</option>
-          <?php foreach ($accounts as $a): ?><option value="<?= (int) $a['id'] ?>" <?= (int) $v('source_account_id', 0) === (int) $a['id'] ? 'selected' : '' ?>><?= e($a['name']) ?></option><?php endforeach; ?>
-        </select><?= $fe('source_account_id') ?>
-        <span class="help">Isi ulang otomatis menjadi Transaksi keluar di rekening ini (kategori “Isi Kas Kecil”, tidak terhitung biaya usaha).</span>
       </div>
       <div class="field full">
         <label for="note">Catatan</label>
@@ -123,7 +106,7 @@ $renderLine = static function (array $r) use ($catHtml, $projHtml): string {
       <label class="check"><input type="checkbox" name="incomplete" value="1" <?= !empty($v('incomplete')) && (string) $v('incomplete') !== '0' ? 'checked' : '' ?>><b>Data belum komplit</b></label>
       <span class="help">Centang bila data catatan ini belum lengkap; bisa disaring lewat filter Status data di daftar Kas Kecil.</span>
     </div>
-    <?php if ($locked): ?><p class="help mt-1">Tanggal, jumlah, dan rekening sumber isi ulang terkunci karena sudah menjadi transaksi bank. Bila salah, batalkan catatan ini lalu buat yang baru.</p><?php endif; ?>
+    <p class="help mt-1">Dana dari bank tidak diinput di sini: catat di Transaksi dengan kategori “Kas Kecil”, otomatis masuk ke Kas Kecil.</p>
     <div class="mt-3" style="display:flex;gap:10px;flex-wrap:wrap">
       <button class="btn" type="submit">Simpan</button>
       <a class="btn btn-ghost" href="<?= e($id ? url('/petty-cash/' . $id) : url('/petty-cash')) ?>">Batal</a>

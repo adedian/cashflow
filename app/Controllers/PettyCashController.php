@@ -17,7 +17,7 @@ use App\Services\PettyCashService;
 use App\Services\VoucherCode;
 use RuntimeException;
 
-/** Menu Kas Kecil: buku kas terpisah dari bank. Hak akses: petty_cash.view/create/edit/delete (config/permissions.php); saldo awal khusus Super Admin. */
+/** Menu Kas Kecil: buku kas terpisah dari bank. Hak akses: petty_cash.view/create/edit/delete (config/permissions.php); saldo awal khusus Super Admin. Dana dari bank datang dari Transaksi (lihat PettyCashService). */
 final class PettyCashController extends Controller
 {
     private function isAdmin(): bool
@@ -34,11 +34,11 @@ final class PettyCashController extends Controller
         [$open, $openDate] = PettyCashService::opening();
         $actions = export_button('kaskecil', array_filter(['from' => $from, 'to' => $to, 'kind' => $kind, 'q' => $q, 'status' => $status], static fn($v) => $v !== ''), 'btn btn-light')
             . ($this->can('petty_cash.create') ? '<a class="btn btn-orange" href="' . e(url('/petty-cash/new')) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah catatan</a>' : '');
-        Page::set(['title' => 'Kas Kecil', 'subtitle' => 'Buku kas kecil: pengeluaran, isi ulang dari bank, dan saldo kas', 'actions' => $actions, 'scripts' => ['petty.js']]);
+        Page::set(['title' => 'Kas Kecil', 'subtitle' => 'Buku kas kecil: dana dari Transaksi bank, pengeluaran, dan saldo kas', 'actions' => $actions, 'scripts' => ['petty.js']]);
         return $this->view('petty/index', [
             'book' => $book, 'from' => $from, 'to' => $to, 'kind' => $kind, 'q' => $q, 'status' => $status, 'includeVoid' => $includeVoid, 'lock' => $lock,
             'balance' => PettyCashService::balance(), 'open' => $open, 'openDate' => $openDate, 'isAdmin' => $this->isAdmin(),
-            'canCreate' => $this->can('petty_cash.create'),
+            'canCreate' => $this->can('petty_cash.create'), 'canViewTx' => $this->can('transactions.view'),
         ]);
     }
 
@@ -50,7 +50,7 @@ final class PettyCashController extends Controller
                     uc.full_name AS created_name, uv.full_name AS voided_name
              FROM petty_cash_entries e LEFT JOIN categories c ON c.id = e.category_id LEFT JOIN projects p ON p.id = e.project_id
              LEFT JOIN accounts a ON a.id = e.source_account_id LEFT JOIN transactions t ON t.id = e.transaction_id
-             LEFT JOIN users uc ON uc.id = e.created_by LEFT JOIN users uv ON uv.id = e.voided_by WHERE e.id = ?',
+             LEFT JOIN users uc ON uc.id = e.created_by LEFT JOIN users uv ON uv.id = e.voided_by WHERE e.id = ? AND e.transaction_id IS NULL',
             [$id]
         );
         if (!$e) {
@@ -65,7 +65,7 @@ final class PettyCashController extends Controller
         // panah ◀ ▶: catatan sebelumnya (lebih lama) / berikutnya (lebih baru) menurut urutan buku kas kecil (tanggal, id); yang dibatalkan dilewati
         $nav = '';
         foreach (['prev' => ['<', 'DESC', 'chev-l', 'Sebelumnya', 'Panah kiri', 'paling awal'], 'next' => ['>', 'ASC', 'chev-r', 'Berikutnya', 'Panah kanan', 'paling akhir']] as $dir => [$op, $ord, $ico, $lbl, $key, $edge]) {
-            $n = Db::one("SELECT id, voucher_code, entry_date FROM petty_cash_entries WHERE voided_at IS NULL AND (entry_date, id) $op (?, ?) ORDER BY entry_date $ord, id $ord LIMIT 1", [$e['entry_date'], (int) $e['id']]);
+            $n = Db::one("SELECT id, voucher_code, entry_date FROM petty_cash_entries WHERE voided_at IS NULL AND transaction_id IS NULL AND (entry_date, id) $op (?, ?) ORDER BY entry_date $ord, id $ord LIMIT 1", [$e['entry_date'], (int) $e['id']]);
             if ($n) {
                 $nav .= '<a class="btn btn-light btn-nav" data-tx-nav="' . $dir . '" href="' . e(url('/petty-cash/' . (int) $n['id'])) . '" title="' . e("$lbl: " . ($n['voucher_code'] ?: 'Tanpa kode bukti') . ' · ' . fmt_date($n['entry_date']) . " ($key)") . '" aria-label="' . e($lbl) . '"><svg class="i"><use href="#i-' . $ico . '"/></svg></a>';
             } else {
@@ -103,14 +103,14 @@ final class PettyCashController extends Controller
     private function form(array $t, array $errors, ?int $id, int $status = 200): Response
     {
         Page::set(['title' => $id ? 'Ubah catatan kas kecil' : 'Tambah catatan kas kecil', 'subtitle' => 'Kode bukti dibuat otomatis (KK = keluar, KM = masuk)', 'scripts' => ['petty.js']]);
-        $r = $this->view('petty/form', ['t' => $t, 'lineRows' => $this->lineRows($t), 'errors' => $errors, 'id' => $id, 'accounts' => Lookup::accounts(), 'parties' => PartyService::options((string) ($t['counterparty'] ?? '')), 'categories' => Lookup::categories(), 'projects' => Lookup::projects(), 'balance' => PettyCashService::balance()]);
+        $r = $this->view('petty/form', ['t' => $t, 'lineRows' => $this->lineRows($t), 'errors' => $errors, 'id' => $id, 'parties' => PartyService::options((string) ($t['counterparty'] ?? '')), 'categories' => Lookup::categories(), 'projects' => Lookup::projects(), 'balance' => PettyCashService::balance()]);
         return $status === 200 ? $r : new Response($r->body, $status, $r->headers);
     }
 
     public function create(): Response
     {
         $kind = $this->req->str('kind');
-        return $this->form(['kind' => isset(PettyCashService::KINDS[$kind]) ? $kind : 'expense', 'entry_date' => date('Y-m-d')], [], null);
+        return $this->form(['kind' => isset(PettyCashService::FORM_KINDS[$kind]) ? $kind : 'expense', 'entry_date' => date('Y-m-d')], [], null);
     }
 
     public function store(): Response
@@ -125,7 +125,7 @@ final class PettyCashController extends Controller
             app_log('petty create gagal: ' . $e->getMessage());
             return $this->form($this->req->post, ['_' => $this->safeMessage($e, 'Catatan gagal disimpan. Tidak ada data yang berubah. Silakan coba lagi.')], null, 500);
         }
-        $this->flash('success', $d['kind'] === 'topup' ? 'Isi ulang tersimpan dan transaksi bank keluar dibuat otomatis.' : 'Catatan kas kecil tersimpan.');
+        $this->flash('success', 'Catatan kas kecil tersimpan.');
         return $this->redirect('/petty-cash/' . $id);
     }
 
@@ -159,6 +159,7 @@ final class PettyCashController extends Controller
 
     public function void(string $id): Response
     {
+        $this->load((int) $id);
         try {
             PettyCashService::void((int) $id, (int) $this->user()['id'], $this->req->str('reason'));
             $this->flash('success', 'Catatan dibatalkan (tidak lagi dihitung dalam saldo). Riwayat tetap tersimpan.');
@@ -170,6 +171,7 @@ final class PettyCashController extends Controller
 
     public function restore(string $id): Response
     {
+        $this->load((int) $id);
         try {
             PettyCashService::restore((int) $id, (int) $this->user()['id']);
             $this->flash('success', 'Catatan dipulihkan.');
@@ -204,7 +206,7 @@ final class PettyCashController extends Controller
     {
         $this->releaseSession();
         $kind = $this->req->str('kind');
-        if (!isset(PettyCashService::KINDS[$kind])) {
+        if (!isset(PettyCashService::FORM_KINDS[$kind])) {
             return $this->json(['ok' => true, 'code' => null]);
         }
         $date = Filters::date($this->req->str('date')) ?? date('Y-m-d');

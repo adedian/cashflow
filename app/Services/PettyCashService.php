@@ -10,16 +10,24 @@ use RuntimeException;
 /**
  * Kas Kecil: buku kas terpisah dari rekening bank (dana tunai untuk pengeluaran kecil).
  *  - expense  : pengeluaran kas kecil (mengurangi saldo)
- *  - topup    : isi ulang dari rekening bank → otomatis membuat Transaksi keluar di bank (kategori "Isi Kas Kecil", jenis Transfer antar rekening,
- *               jadi tidak terhitung sebagai biaya usaha); membatalkan isi ulang ikut membatalkan transaksi bank itu
  *  - other_in : penerimaan lain (mis. pengembalian sisa uang muka)
- * Saldo = saldo awal (app_settings: petty_opening_balance / petty_opening_date) + masuk − keluar (entri yang tidak dibatalkan).
- * Kode bukti otomatis: KK mm/nn (keluar), KM mm/nn (masuk).
+ *  - Dana dari bank TIDAK diinput di sini (mengikuti Cashflow MRB): baris Transaksi berkategori "Kas Kecil" / "Isi Kas Kecil" (atau Pihak
+ *    "Kas Kecil") otomatis tampil di buku ini. Dibaca langsung dari Transaksi (tidak disalin), jadi ubah / batalkan / pulihkan di sana ikut
+ *    berlaku. Bank keluar = Kas Kecil masuk; bank masuk (setor sisa kas) = Kas Kecil keluar. Transaksi sebelum tanggal saldo awal tidak dihitung.
+ *  - Catatan "isi ulang dari bank" versi lama (petty_cash_entries dengan transaction_id) tidak dipakai lagi: uangnya sudah ada di Transaksi
+ *    bank yang dulu dibuatnya, jadi transaksi itu diperlakukan sama seperti transaksi Kas Kecil lain. Barisnya tetap tersimpan sebagai riwayat.
+ * Saldo = saldo awal (app_settings: petty_opening_balance / petty_opening_date) + masuk − keluar (yang tidak dibatalkan).
+ * Kode bukti otomatis: KK yy/mm/nnn (keluar), KM yy/mm/nnn (masuk).
  */
 final class PettyCashService
 {
+    /** Kategori Transaksi (atau nama Pihak) yang membuat transaksi itu masuk ke Kas Kecil. */
+    public const BANK_CATEGORY = 'Kas Kecil';
+    /** Kategori yang dulu dibuat otomatis oleh isian "isi ulang dari bank"; tetap dikenali. */
     public const TOPUP_CATEGORY = 'Isi Kas Kecil';
-    public const KINDS = ['expense' => 'Pengeluaran', 'topup' => 'Isi ulang dari bank', 'other_in' => 'Penerimaan lain'];
+    public const KINDS = ['expense' => 'Pengeluaran', 'topup' => 'Dari Bank', 'other_in' => 'Penerimaan lain'];
+    /** Jenis yang diinput lewat formulir Kas Kecil (dana dari bank datang otomatis dari Transaksi). */
+    public const FORM_KINDS = ['expense' => 'Pengeluaran', 'other_in' => 'Penerimaan lain'];
     public const PREFIX_OUT = 'KK';
     public const PREFIX_IN = 'KM';
     public const MAX_LINES = 30;
@@ -40,24 +48,70 @@ final class PettyCashService
     public static function balance(?string $asOf = null): string
     {
         [$open] = self::opening();
-        $r = Db::one(
-            "SELECT COALESCE(SUM(CASE WHEN kind = 'expense' THEN -amount ELSE amount END), 0) AS s FROM petty_cash_entries WHERE voided_at IS NULL" . ($asOf !== null ? ' AND entry_date <= ?' : ''),
+        $s = Db::val(
+            "SELECT COALESCE(SUM(CASE WHEN kind = 'expense' THEN -amount ELSE amount END), 0) FROM petty_cash_entries WHERE voided_at IS NULL AND transaction_id IS NULL" . ($asOf !== null ? ' AND entry_date <= ?' : ''),
             $asOf !== null ? [$asOf] : []
         );
-        return bcadd($open, (string) $r['s'], 2);
+        $bal = bcadd($open, (string) $s, 2);
+        foreach (self::bankRows(null, $asOf) as $r) {
+            $bal = $r['is_in'] ? bcadd($bal, $r['amount'], 2) : bcsub($bal, $r['amount'], 2);
+        }
+        return $bal;
     }
 
-    /** Kategori "Isi Kas Kecil" (jenis Transfer, dipetakan ke akun Kas Kecil); dibuat bila belum ada. */
-    public static function topupCategoryId(): int
+    /**
+     * Baris Transaksi bank yang masuk Kas Kecil (lihat catatan di atas), satu per uraian, berbentuk sama dengan baris buku.
+     * @return list<array>
+     */
+    public static function bankRows(?string $from, ?string $to): array
     {
-        $id = Db::val('SELECT id FROM categories WHERE name = ?', [self::TOPUP_CATEGORY]);
-        if (!$id) {
-            $id = Db::insert('categories', ['name' => self::TOPUP_CATEGORY, 'kind' => 'transfer', 'coa_id' => JournalService::pettyId()]);
-            Version::bump('master');
-        } else {
-            Db::q('UPDATE categories SET coa_id = ? WHERE id = ? AND coa_id IS NULL', [JournalService::pettyId(), (int) $id]);
+        [, $openDate] = self::opening();
+        $from = max((string) $from, (string) $openDate);   // yang lebih baru; '' = tanpa batas
+        $cats = array_map(static fn($r) => (int) $r['id'], Db::all('SELECT id FROM categories WHERE name IN (?, ?)', [self::BANK_CATEGORY, self::TOPUP_CATEGORY])) ?: [0];
+        $p = [...$cats, self::BANK_CATEGORY];
+        $where = '';
+        if ($from !== '') {
+            $where .= ' AND t.tx_date >= ?';
+            $p[] = $from;
         }
-        return (int) $id;
+        if ($to !== null) {
+            $where .= ' AND t.tx_date <= ?';
+            $p[] = $to;
+        }
+        $rows = Db::all(
+            'SELECT t.id AS transaction_id, t.tx_date, t.voucher_code, t.counterparty, t.note, t.incomplete, t.debit, t.credit, a.name AS source_name,
+                    i.transaction_id AS has_item, COALESCE(i.description, t.description) AS description, i.amount AS item_amount,
+                    c.name AS category_name, pr.name AS project_name
+             FROM transactions t JOIN accounts a ON a.id = t.account_id
+             LEFT JOIN transaction_items i ON i.transaction_id = t.id
+             LEFT JOIN categories c ON c.id = IF(i.transaction_id IS NULL, t.category_id, i.category_id)
+             LEFT JOIN projects pr ON pr.id = IF(i.transaction_id IS NULL, t.project_id, i.project_id)
+             WHERE t.voided_at IS NULL AND (IF(i.transaction_id IS NULL, t.category_id, i.category_id) IN (' . implode(',', array_fill(0, count($cats), '?')) . ') OR t.counterparty = ?)' . $where . '
+             ORDER BY t.tx_date, t.id, i.line_no',
+            $p
+        );
+        $out = [];
+        $count = [];
+        foreach ($rows as $r) {
+            $bankOut = bccomp((string) $r['credit'], '0', 2) !== 0;
+            $amount = $r['has_item'] !== null ? (string) $r['item_amount'] : (string) ($bankOut ? $r['credit'] : $r['debit']);
+            $tid = (int) $r['transaction_id'];
+            $count[$tid] = ($count[$tid] ?? 0) + 1;
+            $out[] = [
+                'id' => 0, 'transaction_id' => $tid, 'entry_date' => $r['tx_date'], 'kind' => 'topup', 'is_in' => $bankOut, 'from_bank' => true,
+                'voucher_code' => $r['voucher_code'], 'counterparty' => $r['counterparty'], 'note' => $r['note'], 'incomplete' => $r['incomplete'],
+                'voided_at' => null, 'source_name' => $r['source_name'], 'description' => (string) $r['description'],
+                'amount' => bcadd($amount, '0', 2), 'category_name' => $r['category_name'], 'project_name' => $r['project_name'], 'line_no' => $count[$tid],
+            ];
+        }
+        return $out;
+    }
+
+    /** Isi kolom Rekening Lawan di Transaksi: Pihak bila diisi; transaksi Kas Kecil tanpa Pihak memakai nama rekening banknya. */
+    public static function partyName(array $t): string
+    {
+        $p = (string) ($t['counterparty'] ?? '');
+        return $p === '' && in_array($t['category_name'] ?? '', [self::BANK_CATEGORY, self::TOPUP_CATEGORY], true) ? (string) ($t['account_name'] ?? '') : $p;
     }
 
     /** @return array{0:array,1:array} [data bersih, galat per field] */
@@ -65,29 +119,28 @@ final class PettyCashService
     {
         $err = [];
         $kind = $existing['kind'] ?? (string) ($in['kind'] ?? '');
-        if (!isset(self::KINDS[$kind])) {
+        if (!isset(self::FORM_KINDS[$kind])) {
             $err['kind'] = 'Pilih jenis catatan kas kecil.';
         }
-        $locked = $existing !== null && ($existing['kind'] ?? '') === 'topup';   // isi ulang: tanggal, jumlah & rekening sumber terkunci (sudah menjadi transaksi bank)
-        $date = $locked ? $existing['entry_date'] : Filters::date($in['entry_date'] ?? '');
+        $date = Filters::date($in['entry_date'] ?? '');
         if ($date === null) {
             $err['entry_date'] = 'Tanggal tidak valid.';
         } elseif ($date > date('Y-m-d', strtotime('+366 days'))) {
             $err['entry_date'] = 'Tanggal terlalu jauh di masa depan.';
         }
         // Uraian & jumlah: pengeluaran / penerimaan lain = satu atau banyak baris (uraian + kategori + proyek + jumlah; jumlah catatan = Σ baris).
-        // Bentuk lama (satu "description" + "amount" + category_id/project_id) tetap diterima sebagai satu baris. Isi ulang = satu uraian & jumlah.
+        // Bentuk lama (satu "description" + "amount" + category_id/project_id) tetap diterima sebagai satu baris.
         $lines = null;
         $desc = '';
         $amount = null;
-        if ($kind !== 'topup' && is_array($in['line_desc'] ?? null)) {
+        if (is_array($in['line_desc'] ?? null)) {
             [$lines, $amount, $le, $desc] = self::parseLines($in);
             $err += $le;
             if ($amount !== null && bccomp($amount, '0', 2) <= 0) {
                 $err['items'] ??= 'Total jumlah harus lebih dari nol.';
             }
         } else {
-            $amount = $locked ? bcadd((string) $existing['amount'], '0', 2) : parse_amount($in['amount'] ?? '');
+            $amount = parse_amount($in['amount'] ?? '');
             if ($amount === null) {
                 $err['amount'] = 'Jumlah tidak valid (contoh: 150000 atau 150.000,50).';
             } elseif (bccomp($amount, '0', 2) <= 0) {
@@ -110,7 +163,7 @@ final class PettyCashService
             };
             $cat = $common('category_id');
             $proj = $common('project_id');
-        } elseif ($kind !== 'topup') {
+        } else {
             $cat = (int) ($in['category_id'] ?? 0);
             $proj = (int) ($in['project_id'] ?? 0);
             if ($cat > 0 && !Db::one('SELECT id FROM categories WHERE id = ? AND is_active = 1', [$cat])) {
@@ -123,25 +176,14 @@ final class PettyCashService
                 $lines = [['description' => $desc, 'category_id' => $cat > 0 ? $cat : null, 'project_id' => $proj > 0 ? $proj : null, 'amount' => $amount]];
             }
         }
-        $src = null;
-        if ($kind === 'topup') {
-            if ($locked) {
-                $src = (int) $existing['source_account_id'];
-            } else {
-                $src = (int) ($in['source_account_id'] ?? 0);
-                if (!Db::one('SELECT id FROM accounts WHERE id = ? AND is_active = 1', [$src])) {
-                    $err['source_account_id'] = 'Pilih rekening bank sumber isi ulang.';
-                }
-            }
-        }
         $d = [
             'kind' => $kind, 'entry_date' => $date ?? '', 'amount' => $amount ?? '0.00', 'description' => $desc,
             'counterparty' => mb_substr(trim((string) ($in['counterparty'] ?? '')), 0, 255) ?: null,
-            'category_id' => $cat > 0 ? $cat : null, 'project_id' => $proj > 0 ? $proj : null, 'source_account_id' => $src ?: null,
+            'category_id' => $cat > 0 ? $cat : null, 'project_id' => $proj > 0 ? $proj : null,
             'note' => mb_substr(trim((string) ($in['note'] ?? '')), 0, 500) ?: null,
             // kiriman tanpa field = pertahankan nilai lama (catatan lama); tidak dicentang = komplit
             'incomplete' => array_key_exists('incomplete', $in) ? (!empty($in['incomplete']) && (string) $in['incomplete'] !== '0' ? 1 : 0) : (int) ($existing['incomplete'] ?? 0),
-            'lines' => $lines,   // null = tidak ada rincian untuk disimpan (isi ulang); dilepas sebelum insert/update
+            'lines' => $lines,   // null = tidak ada rincian untuk disimpan; dilepas sebelum insert/update
         ];
         return [$d, $err];
     }
@@ -209,7 +251,7 @@ final class PettyCashService
 
     /**
      * Rincian uraian suatu catatan: tabel petty_cash_items; catatan lama (tanpa baris) = satu baris dari uraian, kategori, proyek & jumlah catatan.
-     * Isi ulang selalu satu baris (kategori ditetapkan sistem).
+     * Isi ulang lama selalu satu baris (kategori ditetapkan sistem).
      * @return list<array{description:string,amount:string,category_id:?int,project_id:?int,category_name:?string,project_name:?string}>
      */
     public static function lines(array $e): array
@@ -272,16 +314,12 @@ final class PettyCashService
         try {
             return (int) Db::tx(function () use ($d, $userId) {
                 $code = VoucherCode::next('petty_cash_entries', self::isIn($d['kind']) ? self::PREFIX_IN : self::PREFIX_OUT, $d['entry_date']);
-                $txId = null;
-                if ($d['kind'] === 'topup') {
-                    $txId = self::bankTransaction($d, $code, $userId);
-                }
                 $lines = $d['lines'] ?? null;
                 $d = array_diff_key($d, ['lines' => 1]);
                 self::ensureParty($d);
-                $id = Db::insert('petty_cash_entries', $d + ['voucher_code' => $code, 'transaction_id' => $txId, 'created_by' => $userId]);
+                $id = Db::insert('petty_cash_entries', $d + ['voucher_code' => $code, 'created_by' => $userId]);
                 self::saveLines($id, $lines);
-                Audit::log('petty_create', 'petty_cash', (string) $id, $code . ' ' . $d['kind'] . ' ' . $d['amount'] . ' — ' . mb_substr($d['description'], 0, 120), null, $d + ['voucher_code' => $code, 'transaction_id' => $txId, 'lines' => self::linesText($lines)]);
+                Audit::log('petty_create', 'petty_cash', (string) $id, $code . ' ' . $d['kind'] . ' ' . $d['amount'] . ' — ' . mb_substr($d['description'], 0, 120), null, $d + ['voucher_code' => $code, 'lines' => self::linesText($lines)]);
                 Version::bump('transactions');
                 return $id;
             });
@@ -292,11 +330,11 @@ final class PettyCashService
 
     /**
      * Penerima / pengambil / penyetor otomatis masuk master Pihak bila belum ada (nama disamakan dengan huruf di master),
-     * sehingga tampil di dropdown Pihak (Kas Kecil & Transaksi). Isi ulang tidak memakai penerima.
+     * sehingga tampil di dropdown Pihak (Kas Kecil & Transaksi).
      */
     private static function ensureParty(array &$d): void
     {
-        if (($d['kind'] ?? '') === 'topup' || ($d['counterparty'] ?? null) === null) {
+        if (($d['counterparty'] ?? null) === null) {
             return;
         }
         $name = PartyService::clean((string) $d['counterparty']);
@@ -312,21 +350,6 @@ final class PettyCashService
             $canon = $name;
         }
         $d['counterparty'] = $canon;
-    }
-
-    /** Transaksi bank keluar untuk isi ulang kas kecil (lewat TransactionService agar kode bukti, audit & saldo konsisten). */
-    private static function bankTransaction(array $d, string $code, int $userId): int
-    {
-        [$td, $err] = TransactionService::validate([
-            'account_id' => $d['source_account_id'], 'tx_date' => $d['entry_date'], 'direction' => 'out',
-            'line_desc' => [mb_substr('Isi Kas Kecil ' . $code . ' — ' . $d['description'], 0, 500)],
-            'line_cat' => [self::topupCategoryId()], 'line_proj' => [''], 'line_amount' => [$d['amount']],
-            'counterparty' => '', 'line_note' => [''],
-        ]);
-        if ($err) {
-            throw new RuntimeException('Transaksi bank untuk isi ulang tidak valid: ' . implode(' ', array_map('strval', $err)));
-        }
-        return TransactionService::create($td, $userId, null);
     }
 
     public static function update(int $id, array $d, int $userId): void
@@ -368,9 +391,6 @@ final class PettyCashService
             if ($old['voided_at'] !== null) {
                 throw new RuntimeException('Catatan sudah dibatalkan.');
             }
-            if ($old['transaction_id'] !== null && Db::val('SELECT voided_at FROM transactions WHERE id = ?', [(int) $old['transaction_id']]) === null) {
-                TransactionService::void((int) $old['transaction_id'], $userId, 'Isi kas kecil ' . $old['voucher_code'] . ' dibatalkan: ' . $reason);
-            }
             Db::q('UPDATE petty_cash_entries SET voided_at = NOW(), voided_by = ?, void_reason = ? WHERE id = ?', [$userId, $reason, $id]);
             Audit::log('petty_void', 'petty_cash', (string) $id, 'Batalkan ' . $old['voucher_code'] . ' — ' . $reason, ['voided' => false], ['voided' => true, 'reason' => $reason]);
             Version::bump('transactions');
@@ -383,9 +403,6 @@ final class PettyCashService
             $old = Db::one('SELECT * FROM petty_cash_entries WHERE id = ? FOR UPDATE', [$id]);
             if (!$old || $old['voided_at'] === null) {
                 throw new RuntimeException('Catatan tidak ditemukan atau tidak dalam keadaan dibatalkan.');
-            }
-            if ($old['transaction_id'] !== null && Db::val('SELECT voided_at FROM transactions WHERE id = ?', [(int) $old['transaction_id']]) !== null) {
-                TransactionService::restore((int) $old['transaction_id'], $userId);
             }
             Db::q('UPDATE petty_cash_entries SET voided_at = NULL, voided_by = NULL, void_reason = NULL, updated_by = ? WHERE id = ?', [$userId, $id]);
             Audit::log('petty_restore', 'petty_cash', (string) $id, 'Pulihkan ' . $old['voucher_code'], ['voided' => true], ['voided' => false]);
@@ -414,7 +431,8 @@ final class PettyCashService
     }
 
     /**
-     * Buku kas kecil periode $from..$to: saldo awal periode, SATU BARIS PER URAIAN dengan saldo berjalan, total masuk/keluar.
+     * Buku kas kecil periode $from..$to (catatan sendiri + Transaksi bank Kas Kecil): saldo awal periode, SATU BARIS PER URAIAN dengan
+     * saldo berjalan, total masuk/keluar. Pada tanggal yang sama, dana dari bank diurutkan lebih dulu.
      * Tiap baris memuat data catatan + uraian, kategori, proyek & jumlah baris itu (line_no, line_count; catatan & penerima dipakai di baris pertama).
      * Baris yang dibatalkan hanya tampil bila $includeVoid (tidak memengaruhi saldo).
      * @return array{opening:string,rows:array,in:string,out:string,closing:string}
@@ -425,41 +443,57 @@ final class PettyCashService
         $entries = Db::all(
             'SELECT e.*, c.name AS category_name, p.name AS project_name, a.name AS source_name FROM petty_cash_entries e
              LEFT JOIN categories c ON c.id = e.category_id LEFT JOIN projects p ON p.id = e.project_id LEFT JOIN accounts a ON a.id = e.source_account_id
-             WHERE e.entry_date BETWEEN ? AND ? ORDER BY e.entry_date, e.id',
+             WHERE e.transaction_id IS NULL AND e.entry_date BETWEEN ? AND ? ORDER BY e.entry_date, e.id',
             [$from, $to]
         );
         $items = self::itemsFor(array_map(static fn($r) => (int) $r['id'], $entries));
+        $all = self::bankRows($from, $to);
+        $counts = array_count_values(array_column($all, 'transaction_id'));
+        foreach ($all as &$b) {
+            $b['line_count'] = $counts[$b['transaction_id']];
+        }
+        unset($b);
+        foreach ($entries as $r) {
+            $lines = ($items[(int) $r['id']] ?? null) ?: self::lines($r);
+            foreach ($lines as $k => $l) {
+                $all[] = array_merge($r, [
+                    'entry_amount' => $r['amount'], 'description' => $l['description'], 'amount' => $l['amount'],
+                    'category_name' => $l['category_name'], 'project_name' => $l['project_name'], 'line_no' => $k + 1, 'line_count' => count($lines),
+                    'is_in' => self::isIn($r['kind']), 'from_bank' => false,
+                ]);
+            }
+        }
+        // usort stabil: urutan baris dalam satu bukti tetap
+        usort($all, static fn($a, $b) => [$a['entry_date'], !$a['from_bank']] <=> [$b['entry_date'], !$b['from_bank']]);
         $run = $opening;
         $in = '0.00';
         $out = '0.00';
         $res = [];
         $q = mb_strtolower($q);
-        foreach ($entries as $r) {
+        // pencarian cocok pada salah satu baris = seluruh bukti tampil
+        $key = static fn(array $r): string => $r['from_bank'] ? 'b' . $r['transaction_id'] : 'p' . $r['id'];
+        $hit = [];
+        if ($q !== '') {
+            foreach ($all as $r) {
+                $hay = [$r['voucher_code'], $r['counterparty'], $r['note'], $r['source_name'], $r['description'], $r['category_name'], $r['project_name']];
+                if (mb_strpos(mb_strtolower(implode(' ', array_map('strval', $hay))), $q) !== false) {
+                    $hit[$key($r)] = true;
+                }
+            }
+        }
+        foreach ($all as $r) {
             $void = $r['voided_at'] !== null;
-            $isIn = self::isIn($r['kind']);
-            $lines = ($items[(int) $r['id']] ?? null) ?: self::lines($r);
-            $show = !(($void && !$includeVoid) || ($kind !== '' && $r['kind'] !== $kind)
-                || ($status === 'belum' && empty($r['incomplete'])) || ($status === 'komplit' && !empty($r['incomplete'])));   // filter Status data hanya menyaring tampilan, saldo tetap utuh
-            if ($show && $q !== '') {
-                $hay = [$r['voucher_code'], $r['counterparty'], $r['note'], $r['source_name']];
-                foreach ($lines as $l) {
-                    array_push($hay, $l['description'], $l['category_name'], $l['project_name']);
-                }
-                $show = mb_strpos(mb_strtolower(implode(' ', array_map('strval', $hay))), $q) !== false;
+            if (!$void) {
+                $run = $r['is_in'] ? bcadd($run, $r['amount'], 2) : bcsub($run, $r['amount'], 2);
+                $r['is_in'] ? ($in = bcadd($in, $r['amount'], 2)) : ($out = bcadd($out, $r['amount'], 2));
             }
-            foreach ($lines as $k => $l) {
-                if (!$void) {
-                    $run = $isIn ? bcadd($run, $l['amount'], 2) : bcsub($run, $l['amount'], 2);
-                    $isIn ? ($in = bcadd($in, $l['amount'], 2)) : ($out = bcadd($out, $l['amount'], 2));
-                }
-                if (!$show) {
-                    continue;
-                }
-                $res[] = array_merge($r, [
-                    'entry_amount' => $r['amount'], 'description' => $l['description'], 'amount' => $l['amount'],
-                    'category_name' => $l['category_name'], 'project_name' => $l['project_name'], 'line_no' => $k + 1, 'line_count' => count($lines), 'bal' => $run,
-                ]);
+            // filter hanya menyaring tampilan, saldo tetap utuh
+            if (($void && !$includeVoid) || ($kind !== '' && $r['kind'] !== $kind)
+                || ($status === 'belum' && empty($r['incomplete'])) || ($status === 'komplit' && !empty($r['incomplete']))
+                || ($q !== '' && !isset($hit[$key($r)]))) {
+                continue;
             }
+            $res[] = $r + ['bal' => $run];
         }
         return ['opening' => $opening, 'rows' => $res, 'in' => $in, 'out' => $out, 'closing' => $run];
     }

@@ -1,7 +1,31 @@
-/* Kas Kecil: formulir (tampil/sembunyikan isian menurut jenis), uraian banyak baris + total otomatis, pratinjau kode bukti otomatis */
+/* Kas Kecil: daftar menyegar sendiri saat Transaksi berubah; formulir (jenis catatan), uraian banyak baris + total otomatis, pratinjau kode bukti otomatis */
 (function () {
   'use strict';
   var H = window.HME;
+
+  /* --- daftar: kartu & buku dimuat ulang begitu ada perubahan data (mis. transaksi berkategori Kas Kecil baru disimpan); filter & saldo awal tidak disentuh --- */
+  if (document.getElementById('pcBook') && H.live) {
+    var busy = false, again = false;
+    var reload = function () {
+      if (busy) { again = true; return; }
+      busy = true;
+      fetch(window.location.href, { credentials: 'same-origin', cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.text() : null; })
+        .then(function (html) {
+          if (html === null) return;
+          var doc = new DOMParser().parseFromString(html, 'text/html'), changed = false;
+          ['pcStats', 'pcBook'].forEach(function (id) {
+            var cur = document.getElementById(id), next = doc.getElementById(id);
+            if (cur && next && cur.innerHTML !== next.innerHTML) { cur.innerHTML = next.innerHTML; changed = true; }
+          });
+          if (changed) H.toast('Data Kas Kecil diperbarui.', 'info', 2500);
+        })
+        .catch(function () { /* koneksi terputus: coba lagi pada perubahan berikutnya */ })
+        .then(function () { busy = false; if (again) { again = false; reload(); } });
+    };
+    H.live.on(['transactions', 'master'], reload);
+  }
+
   var form = document.getElementById('pettyForm');
   if (!form) return;
   var kindEl = function () {
@@ -10,17 +34,6 @@
     var h = document.getElementById('pcKind');
     return h ? h.value : 'expense';
   };
-  var applyKind = function () {
-    var k = kindEl();
-    Array.prototype.forEach.call(form.querySelectorAll('[data-kind-only]'), function (el) {
-      var on = el.getAttribute('data-kind-only').split(' ').indexOf(k) !== -1;
-      el.hidden = !on;
-      Array.prototype.forEach.call(el.querySelectorAll('input,select,textarea'), function (i) { if (!i.hasAttribute('data-keep-disabled')) i.disabled = !on || i.hasAttribute('data-locked'); });
-    });
-  };
-  /* kolom terkunci (isi ulang yang diubah): tetap tidak dikirim kecuali memang tidak disabled oleh server */
-  Array.prototype.forEach.call(form.querySelectorAll('[disabled]'), function (i) { i.setAttribute('data-locked', '1'); });
-
   var vc = document.getElementById('voucher_code'), dt = document.getElementById('entry_date'), timer = null;
   var refresh = function () {
     if (!vc || vc.getAttribute('data-vc-preview') !== '1') return;
@@ -28,9 +41,8 @@
     H.api('/petty-cash/voucher-next?kind=' + encodeURIComponent(kindEl()) + '&date=' + encodeURIComponent(dt.value)).then(function (j) { vc.value = (j && j.ok && j.code) ? j.code : ''; });
   };
   var later = function () { clearTimeout(timer); timer = setTimeout(refresh, 150); };
-  Array.prototype.forEach.call(form.querySelectorAll('input[name="kind"]'), function (r) { r.addEventListener('change', function () { applyKind(); later(); }); });
+  Array.prototype.forEach.call(form.querySelectorAll('input[name="kind"]'), function (r) { r.addEventListener('change', later); });
   if (dt) { dt.addEventListener('change', later); dt.addEventListener('input', later); }
-  applyKind();
   refresh();
 
   /* --- uraian banyak baris (uraian + kategori + proyek + jumlah), total otomatis. Server memvalidasi ulang. --- */
