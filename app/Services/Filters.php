@@ -11,6 +11,20 @@ final class Filters
     public const TUTUP_KEY = 'tutup_bulan';
     /** Saklar Tutup bulan khusus menu Proyeksi (terpisah dari Transaksi/Kas Kecil/Jurnal, seperti cookie terpisah per menu di Cashflow MRB). */
     public const TUTUP_PROYEKSI_KEY = 'tutup_proyeksi';
+    /** "Tutup bulan" Piutang Proyek (seperti Piutang Usaha Cashflow MRB): cookie di browser Super Admin, bulan terpilih "YYYY-MM,YYYY-MM,...". */
+    public const TUTUP_PIUTANG_COOKIE = 'cf_tutup_piutang_hme';
+
+    /** @return string[]|null bulan yang ditutup menurut cookie, urut naik; null bila tidak aktif / isinya tidak sah. */
+    public static function tutupMonths(string $cookie): ?array
+    {
+        $v = (string) ($_COOKIE[$cookie] ?? '');
+        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])(,\d{4}-(0[1-9]|1[0-2])){0,59}$/', $v)) {
+            return null;
+        }
+        $m = array_values(array_unique(explode(',', $v)));
+        sort($m);
+        return $m;
+    }
 
     /** Nilai mentah "Tutup bulan" di app_settings: '0'/'' = mati; 'YYYY-MM-DD..YYYY-MM-DD' = rentang pilihan Super Admin; '1' = nilai lama (bulan berjalan s.d. hari ini). */
     private static function tutupNilai(string $key = self::TUTUP_KEY): string

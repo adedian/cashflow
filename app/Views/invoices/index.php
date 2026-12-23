@@ -21,12 +21,20 @@
         <?php if ($kind === 'lampu'): ?><option value="unknown" <?= $status === 'unknown' ? 'selected' : '' ?>>Perlu konfirmasi</option><?php endif; ?>
       </select></div>
     <?php endif; ?>
+    <?php if (!$unissued && $kind === 'proyek' && is_admin()): /* Tutup bulan: cookie di browser Super Admin (tutup.js), seperti Piutang Usaha Cashflow MRB */ ?>
+    <div class="field" style="flex:0 0 auto;justify-content:flex-end">
+      <label class="check tutup-check" id="tutupBox" data-cookie="<?= e(\App\Services\Filters::TUTUP_PIUTANG_COOKIE) ?>" title="Pilih dulu bulan di filter Bulan, lalu centang Tutup bulan: daftar dan kartu ringkasan terkunci pada bulan itu di browser ini sampai centang dihilangkan. Akun lain tidak terpengaruh."><input type="checkbox" id="tutupBulan" <?= !empty($tutup) ? 'checked' : '' ?>><b>Tutup bulan</b></label>
+    </div>
+    <?php endif; ?>
     <div class="field" style="flex:0 0 auto;flex-direction:row;gap:8px">
       <button class="btn" type="submit" data-no-lock>Terapkan</button>
       <a class="btn btn-ghost" href="<?= e(url('/invoices?kind=' . $kind . ($unissued ? '&issue=' . $issue : ''))) ?>">Reset</a>
     </div>
   </form>
 </section>
+<?php if (!empty($tutup)): ?>
+<div class="alert alert-info mb-2" role="status"><b>Tutup bulan aktif:</b> hanya piutang bulan invoice <b><?= e(count($tutup) > 6 ? count($tutup) . ' bulan (' . month_label($tutup[0]) . ' – ' . month_label($tutup[count($tutup) - 1]) . ')' : implode(', ', array_map('month_label', $tutup))) ?></b> yang ditampilkan. Hilangkan centang <b>Tutup bulan</b> untuk melihat semua bulan lagi.</div>
+<?php endif; ?>
 <section id="invResults" data-query="<?= e(qs_merge(['kind' => $kind, 'issue' => $issue !== '' ? $issue : null, 'q' => $q, 'status' => $status, 'page' => $page > 1 ? $page : null])) ?>">
   <?= \App\Core\View::partial($unissued ? 'invoices/_unissued' : 'invoices/_list', get_defined_vars()) ?>
 </section>

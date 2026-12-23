@@ -1293,6 +1293,93 @@ table.tbl.tx, .tbl.tx th, .tbl.tx td, .tbl.tx td .sub, .tbl.tx td .pill, .tbl.tx
 }
 
 /* Invoice Belum Terbit: isian jatuh tempo/pembayaran disembunyikan di form Tambah Invoice (atribut hidden harus menang atas .field) */
+/* Piutang Proyek per bulan (seperti Piutang Usaha Cashflow MRB): pemilih bulan ala kalender + satu kartu per bulan + total bulan */
+.m-sec + .m-sec { margin-top: 14px; }
+.m-sec .card-head { padding-bottom: 6px; }
+.m-meta { font-size: 12.5px; }
+/* Pemilih bulan ala kalender (Piutang Proyek): kepala tahun ‹ 2026 ›, grid Jan–Des dengan tanda centang */
+.m-sec[hidden] { display: none; }
+.ym-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 12px; font-size: 12.5px; }
+.ym-field { position: relative; }
+.ym-btn { display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px; border-radius: 999px; background: #fff; border: 1px solid var(--line); color: #3b4566; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ym-btn:hover, .ym-btn[aria-expanded="true"] { background: var(--blue-50); border-color: #b9c4ea; color: var(--blue-700); }
+.ym-btn.part { border-color: #b9c4ea; background: var(--blue-50); color: var(--blue-700); }
+.ym-pop { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; width: 272px; padding: 8px; background: #fff; border: 1px solid #c9d0e4; border-radius: 10px; box-shadow: 0 12px 32px rgba(19, 41, 143, .18); }
+.ym-pop[hidden], .ym-months[hidden] { display: none; }
+.ym-head { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.ym-yearbtn { flex: 1 1 auto; padding: 6px 8px; border: 0; border-radius: 6px; background: #eef0f4; color: #1d2540; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.ym-yearbtn:hover { background: #e2e6f0; }
+.ym-nav { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: #3b4566; cursor: pointer; }
+.ym-nav:hover:not(:disabled) { background: #eef0f4; }
+.ym-nav:disabled { opacity: .3; cursor: default; }
+.ym-months { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.ym-m { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 3px; padding: 9px 2px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #1d2540; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ym-m:hover:not(:disabled) { background: #eef0f4; }
+.ym-m .ym-tick { width: 14px; height: 14px; stroke-width: 3; color: transparent; flex: 0 0 auto; }
+.ym-m[aria-pressed="true"] { background: var(--blue-50); border-color: #b9c4ea; color: var(--blue-700); }
+.ym-m[aria-pressed="true"] .ym-tick { color: var(--blue-700); }
+.ym-m:disabled { opacity: .35; cursor: default; }
+.ym-none { width: 100%; margin-top: 6px; justify-content: flex-start; padding-left: 10px; }
+.ym-none small { font-weight: 500; color: var(--muted); }
+.ym-foot { display: flex; justify-content: space-between; margin-top: 8px; padding: 6px 4px 0; border-top: 1px solid var(--line); }
+.ym-link { border: 0; background: transparent; color: var(--blue-700); font: inherit; font-weight: 600; cursor: pointer; padding: 2px 4px; }
+.ym-link:hover { text-decoration: underline; }
+.m-sec { scroll-margin-top: 14px; }
+.tbl tfoot.m-sum th { text-align: left; font-weight: 700; padding: 8px; background: #f4f7ff; border-top: 2px solid var(--line); }
+.tbl tfoot.m-sum td { background: #f4f7ff; border-top: 2px solid var(--line); font-weight: 700; }
+.tbl tfoot.m-sum th .sub { font-weight: 500; }
+@media (max-width: 767px) {
+  table.tbl.stack tfoot.m-sum, table.tbl.stack tfoot.m-sum tr { display: block; width: 100%; }
+  table.tbl.stack tfoot.m-sum tr { padding: 10px 16px; background: #f4f7ff; border-top: 2px solid var(--line); }
+  table.tbl.stack tfoot.m-sum th { display: block; padding: 0 0 6px; border: 0; background: transparent; }
+  table.tbl.stack tfoot.m-sum td { background: transparent; border: 0; }
+  table.tbl.stack tfoot.m-sum td.blank { display: none; }
+}
+.tbl tfoot.m-sum th { text-transform: none; letter-spacing: 0; font-size: 12.5px; color: var(--text); }
+.tutup-check { min-height: 40px; white-space: nowrap; }
+.m-sec .pill { text-transform: none; letter-spacing: 0; font-weight: 600; }
+/* kolom tabel per bulan: lebar tetap yang sama di setiap bulan (sejajar antar bulan), customer/proyek mengambil sisanya */
+@media (min-width: 768px) {
+  .tbl.inv.m-tbl { table-layout: fixed; width: 100%; min-width: 1440px; }
+  .tbl.inv.m-tbl th.c-date { width: 78px; }
+  .tbl.inv.m-tbl th.c-sj { width: 168px; }
+  .tbl.inv.m-tbl th.c-doc { width: 164px; min-width: 0; }
+  .tbl.inv.m-tbl th.c-tax { width: 130px; }
+  .tbl.inv.m-tbl th.c-money { width: 114px; }
+  .tbl.inv.m-tbl th.c-due { width: 100px; }
+  .tbl.inv.m-tbl th.c-st { width: 108px; }
+  .tbl.inv.m-tbl th.c-link { width: 108px; }
+  .tbl.inv.m-tbl th.c-act { width: 64px; }
+  .tbl.inv.m-tbl td, .tbl.inv.m-tbl th { overflow-wrap: anywhere; }
+  .tbl.inv.m-tbl .c-doc, .tbl.inv.m-tbl .desc { min-width: 0; max-width: none; }
+  .tbl.inv.m-tbl .c-link { white-space: normal; max-width: none; }
+  /* semua kolom tetap tampil (tabel digeser mendatar), supaya baris total selalu sejajar */
+  .tbl.inv.m-tbl th.c-sj, .tbl.inv.m-tbl td.c-sj, .tbl.inv.m-tbl th.c-due, .tbl.inv.m-tbl td.c-due, .tbl.inv.m-tbl th.c-paid, .tbl.inv.m-tbl td.c-paid, .tbl.inv.m-tbl th.c-link, .tbl.inv.m-tbl td.c-link { display: table-cell; }
+  .tbl.inv.m-tbl .d-sj { display: none; }
+  .tbl.inv.m-tbl td.c-tax b { font-weight: 600; }
+  .tbl.inv.m-tbl tfoot.m-sum td.c-act { background: #f4f7ff; }
+}
+/* Piutang Proyek (layar >= 1100 x 720): "freeze panes" seperti Piutang Usaha Cashflow MRB. Pita biru, filter, kartu ringkasan, dan pemilih bulan
+   diam; hanya .m-scroll yang bergulir, judul bulan + judul kolom menempel di atasnya. Kelas body.m-fit dipasang lewat Page 'bodyClass'. */
+@media screen and (min-width: 1100px) and (min-height: 720px) {
+  body.m-fit { overflow: hidden; }
+  body.m-fit .main { height: 100vh; min-height: 0; }
+  body.m-fit .main > .content { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-bottom: 6px; }
+  body.m-fit .main > .content > * { flex: none; }
+  body.m-fit .main > .content > #invResults { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  body.m-fit #invResults > .grid, body.m-fit #invResults > .ym-bar { flex: none; }
+  body.m-fit #invResults > .ym-bar { margin-bottom: 8px; }
+  body.m-fit .m-scroll { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; container-type: inline-size; }
+  body.m-fit .m-scroll > .help { position: sticky; left: 0; width: calc(100cqw - 20px); box-sizing: border-box; margin: 10px 4px 4px; }
+  body.m-fit .main > .watermark { flex: none; margin-top: 0; padding: 0 16px 6px; }
+  /* sticky hanya bekerja bila leluhurnya bukan kotak gulir */
+  body.m-fit .m-sec.card-flush { overflow: clip; min-width: 1440px; }
+  body.m-fit .m-sec .table-wrap { overflow: visible; margin-top: 0; }
+  body.m-fit .m-sec .card-head { position: sticky; top: 0; left: 0; z-index: 8; width: calc(100cqw - 12px); height: 46px; box-sizing: border-box; margin: 0; padding: 0 18px; flex-wrap: nowrap; background: #fff; border-bottom: 1px solid var(--line); }
+  body.m-fit .tbl.m-tbl { border-collapse: separate; border-spacing: 0; }
+  body.m-fit .tbl.m-tbl thead th { top: 46px; z-index: 5; border-bottom: 0; box-shadow: inset 0 -1px 0 var(--line); }
+  body.m-fit .tbl.m-tbl thead th.c-act { right: 0; z-index: 7; }
+}
 .field[hidden] { display: none !important; }
 .req[hidden] { display: none !important; }
 

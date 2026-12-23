@@ -27,6 +27,7 @@
       df.elements.tax_date.value = b.getAttribute('data-tdate');
       H.openModal('docModal');
     });
+    df.addEventListener('submit', function () { if (H.ym) H.ym.keep(); });
   }
   // Form Tambah Invoice: pilihan jenis "Invoice" / "Invoice Belum Terbit" -> jatuh tempo & pembayaran hanya untuk invoice terbit
   var radios = document.querySelectorAll('[data-issue-radio]');
@@ -71,7 +72,7 @@
       var q = res.getAttribute('data-query') || '';
       fetch(H.url('/invoices') + '?' + q + (q ? '&' : '') + 'partial=1', { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
         .then(function (r) { return r.ok ? r.text() : null; })
-        .then(function (html) { if (html !== null) { res.innerHTML = html; H.toast('Daftar invoice diperbarui.', 'info', 2500); } })
+        .then(function (html) { if (html !== null) { res.innerHTML = html; if (H.ym) H.ym.apply(); H.toast('Daftar invoice diperbarui.', 'info', 2500); } })
         .catch(function () { /* coba lagi pada perubahan berikutnya */ });
     });
   }
