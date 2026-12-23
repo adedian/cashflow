@@ -30,3 +30,24 @@
 <section id="invResults" data-query="<?= e(qs_merge(['kind' => $kind, 'issue' => $issue !== '' ? $issue : null, 'q' => $q, 'status' => $status, 'page' => $page > 1 ? $page : null])) ?>">
   <?= \App\Core\View::partial($unissued ? 'invoices/_unissued' : 'invoices/_list', get_defined_vars()) ?>
 </section>
+<?php if (!$unissued && $kind === 'proyek' && $isAdmin): ?>
+<div class="modal-back" id="docModal" aria-hidden="true" data-action-base="<?= e(url('/invoices')) ?>">
+  <div class="modal sm" role="dialog" aria-modal="true" aria-labelledby="docTitle">
+    <form method="post" action="" id="docForm">
+      <?= csrf_field() ?>
+      <input type="hidden" name="q" value=""><input type="hidden" name="status" value=""><input type="hidden" name="page" value="">
+      <div class="modal-head"><h3 id="docTitle">Ubah proforma &amp; faktur pajak</h3><button type="button" class="icon-btn" style="background:#eef1f8;color:#3b4566" data-close-modal aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>
+      <div class="modal-body">
+        <div class="field"><label for="docPno">No. Proforma Invoice</label><input class="input" type="text" id="docPno" name="proforma_no" maxlength="80" autocomplete="off"></div>
+        <div class="field mt-2"><label for="docPdate">Tanggal Proforma Invoice</label><input class="input" type="date" id="docPdate" name="proforma_date"></div>
+        <div class="field mt-2"><label for="docTno">Faktur Pajak (nama / nomor)</label><input class="input" type="text" id="docTno" name="tax_no" maxlength="100" autocomplete="off"></div>
+        <div class="field mt-2"><label for="docTdate">Tanggal Faktur Pajak</label><input class="input" type="date" id="docTdate" name="tax_date"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="submit" class="btn btn-orange">Simpan</button>
+        <button type="button" class="btn btn-ghost" data-close-modal>Batal</button>
+      </div>
+    </form>
+  </div>
+</div>
+<?php endif; ?>

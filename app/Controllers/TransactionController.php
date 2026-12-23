@@ -94,7 +94,7 @@ final class TransactionController extends Controller
         $mirrorOut = empty($t['mirror_of']) ? MirrorService::mirrorOf((int) $t['id']) : null;          // bila ini transaksi asal: mutasi lawannya
         Page::set(['title' => 'Detail transaksi', 'subtitle' => ($t['voucher_code'] ?: 'Tanpa kode bukti') . ' · ' . fmt_date($t['tx_date']), 'actions' => $actions, 'scripts' => ['tx-nav.js']]);
         // keterhubungan: sumber yang dibayar/diterima/direalisasikan lewat transaksi ini (satu sumber per baris uraian) + rujukan historis
-        $related = ['links' => [], 'legacy' => Db::all('SELECT id, kind, customer, invoice_no, paid, pay_ref FROM invoices WHERE pay_tx_id = ? ORDER BY id', [(int) $t['id']])];
+        $related = ['links' => [], 'legacy' => Db::all('SELECT id, kind, customer, COALESCE(NULLIF(invoice_no, \'\'), proforma_no) AS invoice_no, paid, pay_ref FROM invoices WHERE pay_tx_id = ? ORDER BY id', [(int) $t['id']])];
         foreach (TxLinkService::linksOf((int) $t['id']) as $link) {
             if (!$link['legacy']) {
                 $related['links'][] = (TxLinkService::label($link['type'], $link['id'], (int) $t['id']) ?? []) + ['type' => $link['type'], 'sid' => $link['id'], 'link_amount' => $link['amount']];
@@ -377,7 +377,7 @@ final class TransactionController extends Controller
                 LinkService::ensureForecastForDebt((int) $res['id']);
                 return $this->ok(['created' => true, 'item' => TxLinkService::label('debt', (int) $res['id'])]);
             }
-            $ex = Db::val("SELECT id FROM invoices WHERE kind = 'proyek' AND LOWER(TRIM(invoice_no)) = LOWER(?) AND LOWER(TRIM(customer)) = LOWER(?) ORDER BY id LIMIT 1", [$no, $party]);
+            $ex = Db::val("SELECT id FROM invoices WHERE kind = 'proyek' AND (LOWER(TRIM(invoice_no)) = LOWER(?) OR LOWER(TRIM(proforma_no)) = LOWER(?)) AND LOWER(TRIM(customer)) = LOWER(?) ORDER BY id LIMIT 1", [$no, $no, $party]);
             if ($ex) {
                 return $this->ok(['created' => false, 'item' => TxLinkService::label('invoice', (int) $ex)]);
             }

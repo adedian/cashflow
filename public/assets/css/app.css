@@ -967,6 +967,19 @@ body.auth-body .watermark { position: fixed; left: 0; right: 0; bottom: 0; paddi
 @media (min-width: 768px) { .tbl.inv .c-link, .tbl.debts .c-link { max-width: 230px; } }
 @media (min-width: 768px) and (max-width: 1279px) { .tbl.inv .c-link { display: none; } }
 .tbl.inv .d-sj { display: none; }
+/* Piutang Proyek: dengan kolom Proforma Invoice, Faktur Pajak, dan tombol Ubah, tabel dirapatkan agar muat satu layar */
+@media (min-width: 768px) {
+  .tbl.inv.inv-docs { font-size: 12px; }
+  .tbl.inv.inv-docs th, .tbl.inv.inv-docs td { padding-left: 6px; padding-right: 6px; }
+  .tbl.inv.inv-docs .c-doc { min-width: 164px; max-width: 190px; overflow-wrap: anywhere; }
+  .tbl.inv.inv-docs .c-doc b { font-weight: 600; }
+  .tbl.inv.inv-docs td.c-act { position: sticky; right: 0; background: #fff; box-shadow: -8px 0 8px -8px rgba(20, 35, 80, .18); }   /* tombol Ubah tetap terlihat bila tabel digulir ke samping */
+  .tbl.inv.inv-docs tbody tr:nth-child(even) td.c-act { background: #fbfcff; }
+  .tbl.inv.inv-docs tbody tr:hover td.c-act { background: #f3f7ff; }
+  .tbl.inv.inv-docs thead th:last-child:empty { right: 0; }
+  .tbl.inv.inv-docs .desc { min-width: 180px; }
+  .tbl.inv.inv-docs .c-link { max-width: 150px; }
+}
 @media (min-width: 768px) and (max-width: 1279px) {
   .tbl.inv .c-sj, .tbl.inv .c-due, .tbl.inv .c-paid { display: none; }
   .tbl.inv .d-sj { display: inline; }

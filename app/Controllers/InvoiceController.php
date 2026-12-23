@@ -72,8 +72,8 @@ final class InvoiceController extends Controller
         $p = [$kind, InvoiceIssueService::TERBIT];
         if ($q !== '') {
             $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
-            $w[] = '(customer LIKE ? OR project_name LIKE ? OR invoice_no LIKE ? OR description LIKE ? OR note LIKE ? OR pay_ref LIKE ? OR items LIKE ?)';
-            array_push($p, $like, $like, $like, $like, $like, $like, $like);
+            $w[] = '(customer LIKE ? OR project_name LIKE ? OR invoice_no LIKE ? OR description LIKE ? OR note LIKE ? OR pay_ref LIKE ? OR items LIKE ? OR proforma_no LIKE ? OR tax_no LIKE ?)';
+            array_push($p, $like, $like, $like, $like, $like, $like, $like, $like, $like);
         }
         switch ($status) {
             case 'open': $w[] = 'paid_known = 1 AND amount - paid > 0.004'; break;
@@ -639,6 +639,46 @@ final class InvoiceController extends Controller
         LinkService::ensureForecastForInvoice((int) $id);   // tak berbuat apa-apa bila sudah tertaut / belum memenuhi syarat
         $this->flash('success', 'Perubahan tersimpan.');
         return $this->redirect('/invoices/' . (int) $id);
+    }
+
+    /**
+     * Tombol "Ubah" di daftar Piutang Proyek: No. Proforma Invoice dan Faktur Pajak (nomor/nama + tanggal).
+     * Hanya empat kolom dokumen ini yang diubah; nominal, pembayaran, dan Proyeksi tidak tersentuh.
+     */
+    public function updateDocs(string $id): Response
+    {
+        $old = $this->find((int) $id);
+        $this->needKind((string) $old['kind'], 'edit');
+        // kembali ke daftar dengan filter & halaman yang sama (hanya kunci yang dikenal)
+        $back = ['kind' => $old['kind']];
+        foreach (['q', 'status', 'page'] as $k) {
+            $v = $this->req->post[$k] ?? '';
+            if (is_string($v) && $v !== '') { $back[$k] = $v; }
+        }
+        $to = '/invoices?' . http_build_query($back);
+        if ($old['kind'] !== 'proyek') {
+            $this->flash('warn', 'Proforma Invoice dan Faktur Pajak hanya dicatat pada Piutang Proyek.');
+            return $this->redirect($to);
+        }
+        $d = [];
+        foreach (['proforma_no' => 80, 'tax_no' => 100] as $k => $max) {
+            $d[$k] = mb_substr(trim($this->req->str($k)), 0, $max) ?: null;
+        }
+        foreach (['proforma_date' => 'Tanggal Proforma Invoice', 'tax_date' => 'Tanggal Faktur Pajak'] as $k => $label) {
+            $raw = trim($this->req->str($k));
+            $d[$k] = $raw === '' ? null : Filters::date($raw);
+            if ($raw !== '' && $d[$k] === null) {
+                $this->flash('error', $label . ' tidak valid. Perubahan tidak disimpan.');
+                return $this->redirect($to);
+            }
+        }
+        Db::tx(function () use ($id, $d, $old) {
+            Db::update('invoices', (int) $id, $d);
+            Audit::log('invoice_update', 'invoice', (string) $id, 'Ubah proforma / faktur pajak ' . ($old['invoice_no'] ?? '') . ' ' . $old['customer'], array_intersect_key($old, $d), $d);
+            Version::bump('invoices');
+        });
+        $this->flash('success', 'Proforma Invoice & Faktur Pajak ' . ($old['invoice_no'] ?: ($d['proforma_no'] ?: $old['customer'])) . ' tersimpan.');
+        return $this->redirect($to);
     }
 
     public function delete(string $id): Response

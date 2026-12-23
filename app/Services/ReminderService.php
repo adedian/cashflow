@@ -109,7 +109,7 @@ final class ReminderService
         // Piutang jatuh tempo: invoice terbit (Piutang Proyek & Lampu) yang pembayarannya pasti, masih ada sisa, dan punya jatuh tempo.
         // Item Proyeksi penerimaan yang tertaut tidak diingatkan (hanya pengeluaran yang dibaca di atas), jadi tidak ada duplikat.
         $inv = Db::all(
-            "SELECT i.id, i.kind, i.customer, i.invoice_no, i.project_name, i.description, i.due_date, i.amount AS total, i.paid, i.amount - i.paid AS remaining
+            "SELECT i.id, i.kind, i.customer, i.invoice_no, i.proforma_no, i.project_name, i.description, i.due_date, i.amount AS total, i.paid, i.amount - i.paid AS remaining
              FROM invoices i
              WHERE i.issue_status = 'terbit' AND i.paid_known = 1 AND i.due_date IS NOT NULL AND i.due_date <= ? AND i.amount - i.paid > 0.004
              ORDER BY i.due_date, i.id",
@@ -118,7 +118,7 @@ final class ReminderService
         foreach ($inv as $r) {
             $lampu = $r['kind'] === 'lampu';
             $note = $lampu ? ($r['description'] ?? '') : ($r['project_name'] ?? '');
-            $ref = ($r['invoice_no'] ?? '') !== '' ? ($lampu ? 'SJ ' : 'Invoice no. ') . $r['invoice_no'] : null;
+            $ref = ($r['invoice_no'] ?? '') !== '' ? ($lampu ? 'SJ ' : 'Invoice no. ') . $r['invoice_no'] : (($r['proforma_no'] ?? '') !== '' ? 'Proforma no. ' . $r['proforma_no'] : null);
             $list[] = ['kind' => 'invoice', 'cat' => 'piutang', 'cat_label' => self::PIUTANG_LABEL, 'tag' => $lampu ? 'Piutang Lampu' : ($r['kind'] === 'lain' ? 'Piutang Lain-lain' : 'Piutang Proyek'), 'dir' => 'in',
                 'id' => (int) $r['id'], 'href' => '/invoices/' . (int) $r['id'],
                 'description' => (string) $r['customer'] . ($ref !== null ? ' — ' . $ref : ''),

@@ -9,6 +9,25 @@
     if (!tr || ev.target.closest('a,button,form,input,select')) return;
     window.location.href = tr.getAttribute('data-href');
   });
+  // Tombol "Ubah" per baris Piutang Proyek: No./tanggal Proforma Invoice & Faktur Pajak
+  var dm = document.getElementById('docModal');
+  if (dm) {
+    var df = document.getElementById('docForm');
+    document.addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('[data-doc-edit]');
+      if (!b) return;
+      ev.preventDefault();
+      df.action = dm.getAttribute('data-action-base') + '/' + b.getAttribute('data-id') + '/docs';
+      var qs = new URLSearchParams(res ? res.getAttribute('data-query') || '' : '');
+      ['q', 'status', 'page'].forEach(function (k) { df.elements[k].value = qs.get(k) || ''; });
+      document.getElementById('docTitle').textContent = 'Ubah · ' + b.getAttribute('data-title');
+      df.elements.proforma_no.value = b.getAttribute('data-pno');
+      df.elements.proforma_date.value = b.getAttribute('data-pdate');
+      df.elements.tax_no.value = b.getAttribute('data-tno');
+      df.elements.tax_date.value = b.getAttribute('data-tdate');
+      H.openModal('docModal');
+    });
+  }
   // Form Tambah Invoice: pilihan jenis "Invoice" / "Invoice Belum Terbit" -> jatuh tempo & pembayaran hanya untuk invoice terbit
   var radios = document.querySelectorAll('[data-issue-radio]');
   if (radios.length) {

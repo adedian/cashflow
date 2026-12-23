@@ -1,5 +1,7 @@
 <?php /** @var array $rows @var array $tot @var string $kind @var bool $isAdmin @var string $today @var int $page @var int $pages @var int $total @var array $links @var string $q @var string $status @var ?array $ub */
 $lampu = $kind === 'lampu';
+$docs = $kind === 'proyek';   // kolom Proforma Invoice, Faktur Pajak, dan tombol Ubah
+$docCell = static fn(?string $no, ?string $date): string => '<div>' . ($no !== null && $no !== '' ? '<b>' . e($no) . '</b>' : '<span class="muted">-</span>') . ($date ? '<div class="sub">' . e(fmt_date($date)) . '</div>' : '') . '</div>';
 $pageLink = static fn(int $p) => url('/invoices') . '?' . qs_merge(['kind' => $kind, 'q' => $q, 'status' => $status, 'page' => $p > 1 ? $p : null]);
 $ub = $ub ?? null;
 $stPill = static function (array $r) use ($today): string {
@@ -32,13 +34,13 @@ $stPill = static function (array $r) use ($today): string {
   <div class="empty"><svg class="i"><use href="#i-file"/></svg><p>Belum ada data yang cocok.</p></div>
 <?php else: ?>
   <div class="table-wrap">
-    <table class="tbl stack inv <?= $lampu ? 'inv-lampu' : '' ?>">
+    <table class="tbl stack inv <?= $lampu ? 'inv-lampu' : '' ?><?= $docs ? 'inv-docs' : '' ?>">
       <thead><tr>
-        <th>Tanggal</th><th class="c-sj"><?= $lampu ? 'No. surat jalan' : 'No. invoice' ?></th><th><?= $lampu || $kind === 'lain' ? 'Customer' : 'Customer / proyek' ?></th>
+        <th>Tanggal</th><th class="c-sj"><?= $lampu ? 'No. surat jalan' : 'No. invoice' ?></th><?php if ($docs): ?><th class="c-doc">Proforma invoice</th><th class="c-doc">Faktur pajak</th><?php endif; ?><th><?= $lampu || $kind === 'lain' ? 'Customer' : 'Customer / proyek' ?></th>
         <?php if ($lampu): ?><th class="c-items">Uraian barang</th><?php endif; ?>
         <th class="r"><?= $lampu ? 'Total piutang' : 'Tagihan' ?></th>
         <th class="c-due">Jatuh tempo</th>
-        <th class="r c-paid">Dibayar</th><th class="r">Sisa</th><th>Status</th><th class="c-link">Terhubung</th>
+        <th class="r c-paid">Dibayar</th><th class="r">Sisa</th><th>Status</th><th class="c-link">Terhubung</th><?php if ($docs && $isAdmin): ?><th class="no-print"></th><?php endif; ?>
       </tr></thead>
       <tbody>
       <?php foreach ($rows as $r):
@@ -50,6 +52,10 @@ $stPill = static function (array $r) use ($today): string {
         <tr data-href="<?= e($href) ?>">
           <td data-label="Tanggal" class="nowrap"><?= e(fmt_date($r['invoice_date'])) ?></td>
           <td data-label="<?= $lampu ? 'No. SJ' : 'No. invoice' ?>" class="c-sj"><a href="<?= e($href) ?>" style="color:inherit"><?= e($r['invoice_no'] ?? '') ?: '<span class="muted">-</span>' ?></a></td>
+          <?php if ($docs): ?>
+          <td data-label="Proforma invoice" class="c-doc"><?= $docCell($r['proforma_no'], $r['proforma_date']) ?></td>
+          <td data-label="Faktur pajak" class="c-doc"><?= $docCell($r['tax_no'], $r['tax_date']) ?></td>
+          <?php endif; ?>
           <td data-label="Customer" class="desc"><b><?= e($r['customer']) ?></b><div class="sub"><?= e($r['project_name'] ?? '') ?><?= $r['description'] ? ' · ' . e($r['description']) : '' ?><?= $r['salesperson'] ? ' · sales ' . e($r['salesperson']) : '' ?><?= $lampu && $r['note'] ? ' · ' . e($r['note']) : '' ?><span class="d-sj"><?= $r['invoice_no'] ? ' · ' . e($r['invoice_no']) : '' ?><?= $r['due_date'] ? ' · tempo ' . e(fmt_date($r['due_date'])) : '' ?></span></div></td>
           <?php if ($lampu): $its = \App\Controllers\InvoiceController::itemsOf($r); ?>
           <td data-label="Uraian" class="c-items"><?php if (!$its): ?><span class="muted">-</span><?php else: foreach (array_slice($its, 0, 3) as $it): ?><div class="it"><?= e($it['name']) ?> <span class="muted nowrap">· <?= e(money($it['qty'], false)) ?> × <?= e(money($it['price'], false)) ?><?php $dl = \App\Controllers\InvoiceController::discountLabel($it); if ($dl !== '') { echo ' − ' . e($dl); } ?></span></div><?php endforeach; ?><?= count($its) > 3 ? '<div class="muted">+' . (count($its) - 3) . ' barang lain</div>' : '' ?><?php endif; ?></td>
@@ -66,6 +72,9 @@ $stPill = static function (array $r) use ($today): string {
             <?= bank_pills($proofs[(int) $r['id']] ?? null, $href . ($lampu ? '#invPays' : '#invBank'), 'Mutasi Masuk') ?>
             <?php if (!empty($canPay) && $known && bccomp($rem, '0.004', 3) > 0): ?><a class="btn btn-sm no-print" href="<?= e(url('/transactions/new?ref=invoice:' . (int) $r['id'])) ?>" title="Catat penerimaan lewat menu Transaksi (Mutasi Masuk)">Terima</a><?php endif; ?>
           </td>
+          <?php if ($docs && $isAdmin): ?>
+          <td class="nowrap c-act no-print"><button type="button" class="btn btn-ghost btn-sm" data-doc-edit data-id="<?= (int) $r['id'] ?>" data-title="<?= e($r['invoice_no'] ?: ($r['proforma_no'] ?: $r['customer'])) ?>" data-pno="<?= e((string) $r['proforma_no']) ?>" data-pdate="<?= e((string) $r['proforma_date']) ?>" data-tno="<?= e((string) $r['tax_no']) ?>" data-tdate="<?= e((string) $r['tax_date']) ?>">Ubah</button></td>
+          <?php endif; ?>
         </tr>
       <?php endforeach; ?>
       </tbody>

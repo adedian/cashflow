@@ -55,6 +55,7 @@ return [
     ['POST', '/invoices/{id}/issue',     'InvoiceController@issue',  'perm:invoice_proyek.edit|invoice_lampu.edit|invoice_lain.edit'],
     ['POST', '/invoices/{id}/work-status', 'InvoiceController@workStatus', 'admin'],
     ['POST', '/invoices/{id}',           'InvoiceController@update', 'perm:invoice_proyek.edit|invoice_lampu.edit|invoice_lain.edit'],
+    ['POST', '/invoices/{id}/docs',      'InvoiceController@updateDocs', 'perm:invoice_proyek.edit'],
     ['POST', '/invoices/{id}/delete',    'InvoiceController@delete', 'perm:invoice_proyek.delete|invoice_lampu.delete|invoice_lain.delete'],
 
     // --- hutang (kewajiban ke supplier/vendor) ---

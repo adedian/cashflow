@@ -303,7 +303,8 @@ final class LinkService
             }
         }
         $fIn = $free('in');
-        foreach (Db::all("SELECT * FROM invoices WHERE issue_status = 'terbit' AND forecast_item_id IS NULL AND paid_known = 1 AND invoice_no IS NOT NULL AND CHAR_LENGTH(invoice_no) >= 4 AND amount - paid > 0.004 ORDER BY id") as $i) {
+        foreach (Db::all("SELECT * FROM invoices WHERE issue_status = 'terbit' AND forecast_item_id IS NULL AND paid_known = 1 AND CHAR_LENGTH(COALESCE(NULLIF(invoice_no, ''), proforma_no)) >= 4 AND amount - paid > 0.004 ORDER BY id") as $i) {
+            $i['invoice_no'] = (string) $i['invoice_no'] !== '' ? $i['invoice_no'] : $i['proforma_no'];
             $no = mb_strtolower(trim((string) $i['invoice_no']));
             $tok = mb_strtolower(explode('/', $no)[0]);   // nomor urut tanpa bulan/tahun romawi (Excel kadang tak konsisten: VII vs VIII)
             $c = array_values(array_filter($fIn, static function ($f) use ($no, $tok, $claimed) {
@@ -377,7 +378,7 @@ final class LinkService
                 if (bccomp($rem, self::EPS, 3) <= 0) {
                     return null;
                 }
-                $desc = mb_substr(trim($i['customer'] . (($i['invoice_no'] ?? '') !== '' ? ' — ' . ($i['kind'] === 'lampu' ? 'SJ ' : 'Invoice no. ') . $i['invoice_no'] : '')
+                $desc = mb_substr(trim($i['customer'] . (($i['invoice_no'] ?? '') !== '' ? ' — ' . ($i['kind'] === 'lampu' ? 'SJ ' : 'Invoice no. ') . $i['invoice_no'] : (($i['proforma_no'] ?? '') !== '' ? ' — Proforma no. ' . $i['proforma_no'] : ''))
                     . ($i['kind'] !== 'lampu' && ($i['project_name'] ?? '') !== '' ? ' (' . $i['project_name'] . ')' : '')), 0, 500);
                 $fid = Db::insert('forecast_items', [
                     'period_month' => substr((string) $i['due_date'], 0, 7), 'expected_date' => $i['due_date'], 'direction' => 'in', 'description' => $desc,

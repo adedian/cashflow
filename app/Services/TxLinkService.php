@@ -96,8 +96,8 @@ final class TxLinkService
             $own = (string) Db::val('SELECT COALESCE(SUM(p.amount), 0) FROM invoice_payments p JOIN transactions t ON t.id = p.transaction_id WHERE p.invoice_id = ? AND p.transaction_id = ? AND t.voided_at IS NULL', [$id, $ex]);
             $paid = bcsub((string) $i['paid'], $own, 2);
             return [
-                'type' => 'invoice', 'id' => $id, 'direction' => 'in', 'party' => str_starts_with((string) $i['customer'], '(tidak tercatat') ? null : $i['customer'], 'ref_no' => $i['invoice_no'],
-                'title' => (string) ($i['invoice_no'] ?: ($i['description'] ?: $i['customer'])), 'description' => $i['description'] ?: $i['project_name'],
+                'type' => 'invoice', 'id' => $id, 'direction' => 'in', 'party' => str_starts_with((string) $i['customer'], '(tidak tercatat') ? null : $i['customer'], 'ref_no' => $i['invoice_no'] ?: $i['proforma_no'],
+                'title' => (string) ($i['invoice_no'] ?: ($i['proforma_no'] ?: ($i['description'] ?: $i['customer']))), 'description' => $i['description'] ?: $i['project_name'],
                 'amount' => (string) $i['amount'], 'paid' => $paid, 'remaining' => bcsub((string) $i['amount'], $paid, 2), 'due' => $i['due_date'],
                 'account_id' => null,
                 'block' => ($i['issue_status'] ?? 'terbit') !== 'terbit' ? 'Ini pencatatan Invoice Belum Terbit (bukan invoice) sehingga tidak dapat menerima pembayaran. Terbitkan invoicenya dulu (menu Piutang → Invoice Belum Terbit), lalu catat pembayaran pada invoice hasil penerbitan.'
@@ -347,7 +347,7 @@ final class TxLinkService
     {
         $ids = [];
         foreach ($invoices as $i) {
-            if (($i['invoice_no'] ?? '') !== '' && ($i['invoice_no'] ?? null) !== null) {
+            if (((string) ($i['invoice_no'] ?? '')) !== '' || ((string) ($i['proforma_no'] ?? '')) !== '') {
                 $ids[] = (int) $i['id'];
             }
         }
@@ -360,7 +360,7 @@ final class TxLinkService
                     COALESCE((SELECT SUM(p.amount) FROM invoice_payments p WHERE p.invoice_id = i.id AND p.transaction_id = t.id), t.debit) AS amt, t.debit, a.name AS account
              FROM invoices i
              JOIN transactions t ON t.voided_at IS NULL AND t.debit <> 0
-              AND ((t.ref_no IS NOT NULL AND t.ref_no <> '' AND LOWER(TRIM(t.ref_no)) = LOWER(TRIM(i.invoice_no)))
+              AND ((t.ref_no IS NOT NULL AND t.ref_no <> '' AND LOWER(TRIM(t.ref_no)) IN (LOWER(TRIM(i.invoice_no)), LOWER(TRIM(i.proforma_no))))
                    OR t.id IN (SELECT p.transaction_id FROM invoice_payments p WHERE p.invoice_id = i.id))
              JOIN accounts a ON a.id = t.account_id
              WHERE i.id IN ($in) ORDER BY t.tx_date, t.id",
@@ -460,8 +460,8 @@ final class TxLinkService
                 array_push($p, ...$names, ...[$ownId('invoice')]);
             }
             if ($q !== '') {
-                $w .= ' AND (i.invoice_no LIKE ? OR i.customer LIKE ? OR i.description LIKE ? OR i.project_name LIKE ?)';
-                array_push($p, $like, $like, $like, $like);
+                $w .= ' AND (i.invoice_no LIKE ? OR i.proforma_no LIKE ? OR i.customer LIKE ? OR i.description LIKE ? OR i.project_name LIKE ?)';
+                array_push($p, $like, $like, $like, $like, $like);
             }
             foreach (Db::all("SELECT i.id FROM invoices i WHERE $w ORDER BY (i.due_date IS NULL), i.due_date, i.id LIMIT $limit", $p) as $r) {
                 if ($s = self::source('invoice', (int) $r['id'], $ex)) {

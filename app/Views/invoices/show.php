@@ -26,6 +26,9 @@ if ($unissued) {
   <dl class="kv">
     <dt>Jenis</dt><dd><?= $lampu ? 'Piutang Lampu' : ($unissued ? 'Invoice Belum Terbit' : ($r['kind'] === 'lain' ? 'Piutang Lain-lain' : 'Piutang Proyek')) ?></dd>
     <dt><?= $lampu ? 'No. surat jalan' : 'No. invoice' ?></dt><dd><?= $r['invoice_no'] ? e($r['invoice_no']) : '<span class="muted">Tidak tersedia</span>' ?></dd>
+    <?php if ($r['kind'] === 'proyek' && !$unissued): foreach (['Proforma invoice' => ['proforma_no', 'proforma_date'], 'Faktur pajak' => ['tax_no', 'tax_date']] as $lbl => [$nk, $dk]): if ($r[$nk] || $r[$dk]): ?>
+      <dt><?= e($lbl) ?></dt><dd><?= $r[$nk] ? e($r[$nk]) : '<span class="muted">-</span>' ?><?= $r[$dk] ? ' <span class="muted">(' . e(fmt_date($r[$dk], 'd/m/Y')) . ')</span>' : '' ?></dd>
+    <?php endif; endforeach; endif; ?>
     <dt><?= $unissued ? 'Estimasi tgl. jatuh tempo' : 'Tanggal' ?></dt><dd><?= $r['invoice_date'] ? e(fmt_date($r['invoice_date'], 'd/m/Y')) : '<span class="muted">Tidak tersedia</span>' ?></dd>
     <?php if (!$lampu && !$unissued && !empty($r['issued_at'])): ?><dt>Diterbitkan</dt><dd><?= e(fmt_date(substr((string) $r['issued_at'], 0, 10), 'd/m/Y')) ?></dd><?php endif; ?>
     <dt>Jatuh tempo</dt><dd><?php if ($unissued): ?><span class="muted">Belum ada — diisi saat invoice diterbitkan</span><?php else: ?><?= $r['due_date'] ? e(fmt_date($r['due_date'], 'd/m/Y')) : ($r['due_note'] ? e($r['due_note']) : '<span class="muted">-</span>') ?><?= $r['due_days'] !== null ? ' <span class="muted">(' . (int) $r['due_days'] . ' hari dari tgl. nota)</span>' : '' ?><?php endif; ?></dd>
@@ -110,7 +113,7 @@ if ($unissued) {
 <section class="card card-flush mt-2" style="max-width:900px" id="invBank">
   <div class="card-head"><h2>Bukti bank (Mutasi Masuk)</h2></div>
   <?php if (!$proof): ?>
-    <div class="empty"><svg class="i"><use href="#i-card"/></svg><p>Belum ada transaksi Mutasi Masuk dengan No. invoice/PO “<?= e($r['invoice_no'] ?? '-') ?>”.</p></div>
+    <div class="empty"><svg class="i"><use href="#i-card"/></svg><p>Belum ada transaksi Mutasi Masuk dengan No. invoice/PO “<?= e($r['invoice_no'] ?: ($r['proforma_no'] ?: '-')) ?>”.</p></div>
   <?php else: $diff = bcsub((string) $r['paid'], $proof['sum'], 2); ?>
   <div class="table-wrap"><table class="tbl stack">
     <thead><tr><th>Tanggal</th><th>Kode bukti</th><th>Rekening</th><th class="r">Mutasi Masuk</th><th></th></tr></thead>

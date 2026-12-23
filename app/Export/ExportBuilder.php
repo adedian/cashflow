@@ -597,8 +597,8 @@ final class ExportBuilder
         $p = [$kind];
         if ($q !== '') {
             $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
-            $w[] = '(customer LIKE ? OR project_name LIKE ? OR invoice_no LIKE ? OR description LIKE ? OR note LIKE ? OR pay_ref LIKE ? OR items LIKE ?)';
-            array_push($p, $like, $like, $like, $like, $like, $like, $like);
+            $w[] = '(customer LIKE ? OR project_name LIKE ? OR invoice_no LIKE ? OR description LIKE ? OR note LIKE ? OR pay_ref LIKE ? OR items LIKE ? OR proforma_no LIKE ? OR tax_no LIKE ?)';
+            array_push($p, $like, $like, $like, $like, $like, $like, $like, $like, $like);
         }
         if ($status === 'open') { $w[] = 'paid_known = 1 AND amount - paid > 0.004'; }
         if ($status === 'paid') { $w[] = 'paid_known = 1 AND amount - paid <= 0.004'; }
@@ -652,7 +652,7 @@ final class ExportBuilder
             $desc = trim(($t['project_name'] ?? '') . (($t['description'] ?? '') !== '' ? ' — ' . $t['description'] : ''), ' —');
             $s->set($r, 3, $desc, $base + ['wrap' => true]);
             $s->date($r, 4, $t['invoice_date'], $base + ['h' => 'center']);
-            $s->set($r, 5, $t['invoice_no'] ?? '', $base + ['wrap' => true]);
+            $s->set($r, 5, $t['invoice_no'] ?: ($t['proforma_no'] ?? ''), $base + ['wrap' => true]);
             $s->num($r, 6, (string) $t['amount'], $base + ['fmt' => 'acc2']);
             $s->num($r, 7, (string) $t['paid'], $base + ['fmt' => 'acc2']);
             $s->num($r, 8, $rem, $base + ['fmt' => 'acc2']);
@@ -699,8 +699,8 @@ final class ExportBuilder
         $p = [$kind];
         if ($q !== '') {
             $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
-            $w[] = '(customer LIKE ? OR project_name LIKE ? OR invoice_no LIKE ? OR description LIKE ? OR note LIKE ? OR pay_ref LIKE ? OR items LIKE ?)';
-            array_push($p, $like, $like, $like, $like, $like, $like, $like);
+            $w[] = '(customer LIKE ? OR project_name LIKE ? OR invoice_no LIKE ? OR description LIKE ? OR note LIKE ? OR pay_ref LIKE ? OR items LIKE ? OR proforma_no LIKE ? OR tax_no LIKE ?)';
+            array_push($p, $like, $like, $like, $like, $like, $like, $like, $like, $like);
         }
         if ($status === 'open') { $w[] = 'paid_known = 1 AND amount - paid > 0.004'; }
         if ($status === 'paid') { $w[] = 'paid_known = 1 AND amount - paid <= 0.004'; }
@@ -811,7 +811,7 @@ final class ExportBuilder
                     $first0 = $k === 0;
                     $last = $k === count($out) - 1;
                     $s->date($r, 3, $first0 ? $t['invoice_date'] : null, $plain + ['h' => 'center']);
-                    $s->set($r, 4, $first0 ? (string) ($t['invoice_no'] ?? '') : '', $plain + ['wrap' => true]);
+                    $s->set($r, 4, $first0 ? (string) ($t['invoice_no'] ?: ($t['proforma_no'] ?? '')) : '', $plain + ['wrap' => true]);
                     $s->num($r, 5, $first0 ? $amount : null, $plain + ['fmt' => 'acc2']);
                     $s->date($r, 6, $o['d'], $plain + ['h' => 'center']);
                     $s->set($r, 7, $o['code'], $plain + ['h' => 'center']);
