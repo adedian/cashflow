@@ -1450,3 +1450,23 @@ table.tbl.tx, .tbl.tx th, .tbl.tx td, .tbl.tx td .sub, .tbl.tx td .pill, .tbl.tx
 .tbl tr.voided td.c-off, .tbl tr.voided td.c-act { opacity: 1; text-decoration: none; }
 .tbl tr.fc-off td { text-decoration: none; }
 .tbl tr.fc-off td.c-amt, .tbl tr.fc-off td.r.num { text-decoration: line-through; }
+
+/* Menu cetak bukti pada Nomor Bukti (sama dengan Cashflow MRB) */
+.sj-panel { position: fixed; z-index: 90; min-width: 270px; max-width: calc(100vw - 16px); background: #fff; border: 1px solid var(--line, #dfe4f1); border-radius: 12px; box-shadow: 0 12px 32px rgba(19, 41, 143, .18); padding: 6px; }
+.sj-panel[hidden] { display: none; }
+.sj-head { padding: 6px 10px 8px; display: flex; flex-direction: column; gap: 1px; border-bottom: 1px solid #eef0f6; margin-bottom: 4px; font-size: 13px; }
+.sj-head span { color: var(--muted); font-size: 12px; }
+.sj-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px; border-radius: 8px; color: inherit; text-decoration: none; font-size: 14px; font-weight: 600; }
+.sj-item:hover, .sj-item:focus-visible { background: var(--blue-50); outline: none; }
+.sj-item .pill { font-weight: 500; white-space: nowrap; }
+@media (max-width: 767px) { .sj-panel { left: 8px !important; right: 8px; min-width: 0; } }
+
+/* Transaksi: baris "Total hasil filter" di bawah tabel (menempel di dasar kotak tabel pada tata letak freeze) */
+.tbl.tx tr.tx-fill { display: none; }
+.tbl.tx tfoot.tx-sum th { position: static; text-align: right; }
+@media screen and (min-width: 1100px) and (min-height: 720px) {
+  body.tx-fit .tbl.tx.has-total { height: 100%; }
+  body.tx-fit .tbl.tx tr.tx-fill { display: table-row; height: 100%; }
+  body.tx-fit .tbl.tx tr.tx-fill td { padding: 0; border: 0; background: #fff; }
+  body.tx-fit .tbl.tx tfoot.tx-sum th, body.tx-fit .tbl.tx tfoot.tx-sum td { position: sticky; bottom: 0; z-index: 3; }
+}

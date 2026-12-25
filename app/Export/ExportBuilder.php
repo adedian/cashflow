@@ -53,7 +53,7 @@ final class ExportBuilder
         if (count($ids) > 200) {
             throw new HttpException('Maksimal 200 bukti sekali cetak.', 422);
         }
-        $rows = Db::all('SELECT t.*, u.full_name AS created_name FROM transactions t LEFT JOIN users u ON u.id = t.created_by WHERE t.id IN (' . implode(',', array_fill(0, count($ids), '?')) . ') AND t.voided_at IS NULL ORDER BY t.tx_date, t.seq, t.id', $ids);
+        $rows = Db::all('SELECT t.* FROM transactions t WHERE t.id IN (' . implode(',', array_fill(0, count($ids), '?')) . ') AND t.voided_at IS NULL ORDER BY t.tx_date, t.seq, t.id', $ids);
         if (!$rows) {
             throw new HttpException('Transaksi yang dipilih tidak ditemukan atau sudah dibatalkan.', 422);
         }
@@ -110,7 +110,7 @@ final class ExportBuilder
                 'account' => trim((string) ($accName[$t['account_id']] ?? '')),   // rekening perusahaan: dicetak di atas kotak (di luar kotak)
                 // bukti memuat REKENING + PIHAK ("BCA 0886249823 - Gusti Ferdiansyah"); rekening hanya terlihat Super Admin, selain itu / bila kosong tetap nama pihak
                 'party' => self::partyLine($isAdmin ? (string) ($t['counterparty_detail'] ?? '') : '', (string) ($t['counterparty'] ?? '')),
-                'by' => (string) ($t['created_name'] ?? ''),   // "Dibuat oleh" = pembuat transaksi (seperti Sistem Stok), bukan pencetak
+                'by' => (string) ($user['full_name'] ?? ''),   // "Dicetak oleh" = pengguna yang sedang mencetak (sama dengan Cashflow MRB)
                 'lines' => $lines,
                 'total' => $total,
                 'note' => implode("\n", $noteParts),   // catatan tingkat transaksi (data lama) -> kotak CATATAN pada bukti (hanya bila ada)

@@ -26,8 +26,17 @@
       '<div class="ex-stage" id="exStage">' +
       '<div class="ex-pane on" data-pane="pdf"></div><div class="ex-pane" data-pane="xlsx"></div></div>' +
       '<div class="modal-foot"><button type="button" class="btn btn-ghost" data-close-modal>Batal</button>' +
-      '<a class="btn" id="exDownload" href="#" rel="noopener"><svg class="i i-sm"><use href="#i-down"/></svg><span>Unduh PDF</span></a></div></div>';
+      '<a class="btn" id="exDownload" href="#" rel="noopener"><svg class="i i-sm"><use href="#i-down"/></svg><span>Unduh PDF</span></a>' +
+      '<button type="button" class="btn" id="exPrint" hidden><svg class="i i-sm"><use href="#i-print"/></svg><span>Cetak</span></button></div></div>';
     document.body.appendChild(modal);
+    // bukti BK/BM: Cetak membuka PDF di tab sendiri (dicetak dari penampil PDF tab itu); Cetak dan Unduh PDF sama-sama dihitung
+    modal.querySelector('#exPrint').addEventListener('click', function () {
+      window.open(url('preview', 'pdf'), '_blank');
+      recordBukti();
+    });
+    modal.querySelector('#exDownload').addEventListener('click', function () {
+      if (state.doc === 'bukti') recordBukti();
+    });
     modal.querySelectorAll('[data-fmt]').forEach(function (b) {
       b.addEventListener('click', function () { show(b.getAttribute('data-fmt')); });
     });
@@ -63,6 +72,15 @@
   }
 
   function pane(fmt) { return modal.querySelector('[data-pane="' + fmt + '"]'); }
+
+  function recordBukti() {
+    var ids = new URLSearchParams(state.query).get('ids') || '';
+    function failed(msg) { H.toast(msg || 'Hitungan cetak bukti gagal disimpan.', 'error'); }
+    H.api('/export/bukti/printed', { method: 'POST', data: { ids: ids } }).then(function (j) {
+      if (!j.ok) { failed(j.error); return; }
+      document.dispatchEvent(new CustomEvent('hme:bukti-printed', { detail: j.counts }));
+    }).catch(function () { failed(); });
+  }
 
   /* Skala-muat tampilan Excel: tabel dikecilkan secara proporsional (CSS zoom, jadi tata letak ikut mengecil) agar seluruh
      kolom terlihat tanpa menggeser. Batas bawah MIN_FIT menjaga teks tetap terbaca; di bawah itu (layar sempit) baru bergulir. */
@@ -107,7 +125,8 @@
       var l = el.querySelector('.ex-load'); if (l) l.remove();
       f.removeAttribute('hidden');
     });
-    f.src = url('preview', 'pdf') + '#zoom=page-width&navpanes=0';   // lebar halaman penuh: tanpa geser horizontal
+    // bukti: bilah penampil disembunyikan agar cetak lewat tombol Cetak di bawah (supaya terhitung)
+    f.src = url('preview', 'pdf') + '#zoom=page-width&navpanes=0' + (state.doc === 'bukti' ? '&toolbar=0' : '');   // lebar halaman penuh: tanpa geser horizontal
     el.appendChild(f);
     loaded.pdf = true;
   }
@@ -137,7 +156,7 @@
   function hint(fmt) {
     var h = modal.querySelector('#exHint');
     if (state.doc === 'bukti') {
-      h.textContent = 'Potret, satu bukti per halaman di setengah bagian atas (sisanya kosong untuk dipotong). Ukuran kertas di sini harus sama dengan kertas di printer (Legal), skala cetak 100%.';
+      h.textContent = 'Potret, satu bukti per halaman di setengah bagian atas (sisanya kosong untuk dipotong). Ukuran kertas di sini harus sama dengan kertas di printer (Legal), skala cetak 100%. Tekan tombol Cetak agar cetakannya terhitung.';
     } else if (fmt === 'pdf') {
       h.textContent = 'Tampilan sama dengan berkas PDF yang diunduh (kertas Legal, otomatis muat satu halaman lebar).';
     } else {
@@ -177,6 +196,8 @@
     modal.querySelector('#exTitle').textContent = state.doc === 'transaksi' ? 'Cetak Mutasi Bank' : state.doc === 'bukti' ? 'Cetak Detail — Bukti Bank' : 'Cetak — ' + state.title;
     // bukti BK/BM hanya tersedia sebagai PDF (satu bukti per halaman)
     modal.querySelector('[data-fmt="xlsx"]').hidden = state.doc === 'bukti';
+    modal.querySelector('#exPrint').hidden = state.doc !== 'bukti';
+    modal.querySelector('#exDownload').classList.toggle('btn-ghost', state.doc === 'bukti');
     var pbox = modal.querySelector('#exPaperBox');
     pbox.hidden = state.doc !== 'bukti';
     if (state.doc === 'bukti') {

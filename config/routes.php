@@ -134,6 +134,7 @@ return [
     // --- cetak: pratinjau (PDF/Excel) lalu unduh ---
     ['GET', '/export/{doc}/preview',  'ExportController@preview',  'any'],
     ['GET', '/export/{doc}/download', 'ExportController@download', 'any'],
+    ['POST', '/export/bukti/printed',  'ExportController@printed',  'any'],   // hitung cetak bukti BK/BM (hak sama dengan cetak bukti)
 
     // --- administrasi (Super Admin saja) ---
     ['GET',  '/master',                  'MasterController@index',        'admin'],

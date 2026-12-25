@@ -11,6 +11,7 @@ use App\Export\HtmlPreview;
 use App\Export\PdfWriter;
 use App\Export\XlsxWriter;
 use App\Services\Audit;
+use App\Services\BuktiPrintService;
 
 /**
  * Cetak: setiap menu yang bisa dicetak membuka dialog pratinjau (PDF atau Excel) lalu mengunduh berkas yang dipilih.
@@ -86,6 +87,17 @@ final class ExportController extends Controller
             'X-Frame-Options' => 'SAMEORIGIN',
             'Content-Security-Policy' => "frame-ancestors 'self'",
         ]);
+    }
+
+    /** Catat satu kali cetak bukti BK/BM (tombol Cetak / Unduh PDF di dialog Cetak); balasan = hitungan terbaru. */
+    public function printed(): Response
+    {
+        $this->guard('bukti');
+        $counts = BuktiPrintService::record(explode(',', $this->req->str('ids')));
+        if (!$counts) {
+            return $this->fail('Transaksi yang dipilih tidak ditemukan atau sudah dibatalkan.');
+        }
+        return $this->ok(['counts' => $counts]);
     }
 
     public function download(string $doc): Response

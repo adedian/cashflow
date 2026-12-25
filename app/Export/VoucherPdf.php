@@ -24,7 +24,8 @@ namespace App\Export;
  *  - warna: keluar #FF0000 / isian #EDE1E0, masuk #00A651 / isian #E2EFDA;
  *  - CATATAN: isi catatan transaksi dibungkus di kotak CATATAN (hanya bila terisi). Catatan panjang: font mengecil bertahap (8 → 6 pt), lalu kotak
  *    bawah (CATATAN + tanda tangan) dipertinggi selama masih aman di atas garis tengah kertas; bila tetap tidak muat, dipotong dengan "...".
- *  - kaki: "Dibuat oleh: <pembuat transaksi> · <tanggal jam> WIB" (abu-abu, 10 px, rata kanan).
+ *  - kaki: "Dicetak oleh: <pengguna yang mencetak> · <tanggal jam> WIB" (abu-abu, 10 px, rata kanan);
+ *  - ukuran halaman PDF = kertas dikurangi tepi 3 mm (PRINT_MARGIN_MM) supaya tercetak pas pada skala 100% (sama dengan Cashflow MRB).
  * Digambar langsung (bukan lewat model Sheet) dengan font Helvetica bawaan PDF, sama seperti PdfWriter.
  *
  * Koordinat: titik PDF, sumbu-y ke bawah (halaman dibalik dengan matriks cm, seperti PdfWriter).
@@ -38,6 +39,7 @@ final class VoucherPdf
     private const MIN_ROWS = 14;
     private const TOP_MM = 5.0;       // jarak tepi atas kertas ke baris teks di atas kotak (permintaan pengguna: 0,5 cm lebih naik dari 10 mm)
     private const TITLE_MM = 4.5;     // tinggi baris "nama rekening perusahaan" di atas kotak (di luar kotak, seperti lembar Excel)
+    private const PRINT_MARGIN_MM = 3.0;   // tepi kertas yang tidak bisa dicetak printer; halaman PDF dikecilkan sebesar ini agar skala 100%
     private const KIND = [
         'BK' => ['accent' => 'FF0000', 'fill' => 'EDE1E0', 'title' => 'BUKTI BANK KELUAR', 'who' => 'Dibayarkan Kepada :', 'last' => 'Penerima'],
         'BM' => ['accent' => '00A651', 'fill' => 'E2EFDA', 'title' => 'BUKTI BANK MASUK', 'who' => 'Diterima dari :', 'last' => 'Penyetor'],
@@ -183,11 +185,12 @@ final class VoucherPdf
         $fillC = $K['fill'];
         $mm = self::MM;
         [$pwMm, $phMm] = self::PAPER[$paper];
-        $pw = $pwMm * $mm;
-        $ph = $phMm * $mm;
-        $ox = (10 + 14) * $mm;               // margin kiri @page 10 mm + padding kiri voucher 14 mm
-        $oy = (self::TOP_MM + self::TITLE_MM) * $mm;   // kotak turun setinggi baris judul perusahaan (di luar kotak); teks mulai ±TOP_MM dari tepi atas
-        $W = $pw - $ox - 10 * $mm;           // kanan: margin @page 10 mm, padding kanan 0
+        $m = self::PRINT_MARGIN_MM;
+        $pw = ($pwMm - 2 * $m) * $mm;        // halaman = daerah cetak; ox/oy dikurangi $m agar posisi di kertas tidak berubah
+        $ph = ($phMm - 2 * $m) * $mm;
+        $ox = (10 + 14 - $m) * $mm;          // margin kiri @page 10 mm + padding kiri voucher 14 mm
+        $oy = (self::TOP_MM + self::TITLE_MM - $m) * $mm;   // kotak turun setinggi baris judul perusahaan (di luar kotak); teks mulai ±TOP_MM dari tepi atas
+        $W = ($pwMm - 10 - 14 - 10) * $mm;   // kanan: margin @page 10 mm, padding kanan 0
         $p = static fn(float $pct): float => $W * $pct / 100;
 
         // tinggi (mm -> pt): total kotak ±138 mm (dipadatkan dari 145 mm supaya voucher yang digeser turun 10 mm
@@ -255,7 +258,7 @@ final class VoucherPdf
         $noteText = trim((string) preg_replace('/\n{3,}/', "\n\n", str_replace(["\r\n", "\r"], "\n", (string) ($v['note'] ?? ''))));
         if ($noteText !== '') {
             $baseH = $botTop + $sigBand + $sigH;
-            $maxH = max($baseH, $ph / 2 - 14 * $mm - $oy);           // batas bawah kotak: 14 mm di atas garis tengah kertas (ruang kaki + pemotongan)
+            $maxH = max($baseH, ($phMm / 2 - $m - 14) * $mm - $oy);           // batas bawah kotak: 14 mm di atas garis tengah kertas (ruang kaki + pemotongan)
             $room = $maxH - $botTop - 3.0 - $noteTop;                  // tinggi tersedia untuk baris catatan
             $fit = false;
             for ($noteSz = 8.0; $noteSz >= 6.0 - 0.001; $noteSz -= 0.5) {
@@ -426,9 +429,9 @@ final class VoucherPdf
             $this->text($p(29.25 + 17.6875 * ($i + 0.5)), self::mid($botTop, $sigBand, $fs), $lbl, $fs, 'b', 'FFFFFF', 'c');
         }
 
-        // --- kaki (di dalam alur voucher, rata kanan): pembuat transaksi + waktu cetak
+        // --- kaki (di dalam alur voucher, rata kanan): pencetak + waktu cetak
         $by = trim((string) ($v['by'] ?? '')) !== '' ? $v['by'] : '-';
-        $this->text($W, $H + 8 * 0.75 + 7.5 * 0.85, 'Dibuat oleh: ' . $by . '  ·  ' . date('d-m-Y H:i') . ' WIB', 7.5, 'r', '999999', 'r');
+        $this->text($W, $H + 8 * 0.75 + 7.5 * 0.85, 'Dicetak oleh: ' . $by . '  ·  ' . date('d-m-Y H:i') . ' WIB', 7.5, 'r', '999999', 'r');
 
         $this->o .= "Q\n";
         return ['ops' => $this->o, 'w' => $pw, 'h' => $ph, 'sheet' => $v['number'], 'mL' => $ox, 'mB' => 0.0];

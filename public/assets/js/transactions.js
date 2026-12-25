@@ -53,6 +53,60 @@
     applySel();
   }
 
+  /* --- daftar: klik Nomor Bukti memunculkan pilihan cetak bukti + sudah dicetak berapa kali (sama dengan Cashflow MRB).
+     Pilihan itu membuka dialog Cetak (export.js); hitungan bertambah saat tombol Cetak / Unduh PDF di dialog ditekan. --- */
+  var panel = null, cur = null;
+  function closeMenu(focusBack) {
+    if (!panel) return;
+    panel.hidden = true;
+    if (cur) { cur.setAttribute('aria-expanded', 'false'); if (focusBack && document.body.contains(cur)) cur.focus(); }
+    cur = null;
+  }
+  function openMenu(a) {
+    if (cur === a) { closeMenu(true); return; }
+    closeMenu(false);
+    cur = a;
+    a.setAttribute('aria-expanded', 'true');
+    var n = parseInt(a.getAttribute('data-n'), 10) || 0;
+    panel.innerHTML =
+      '<div class="sj-head"><b>' + H.esc(a.getAttribute('data-no')) + '</b><span>' + H.esc(a.getAttribute('data-cust')) + '</span></div>' +
+      '<a role="menuitem" class="sj-item" href="#" data-export="bukti" data-export-title="Bukti Bank (BK/BM)" data-export-query="ids=' + H.esc(a.getAttribute('data-id')) + '">' +
+      '<span>Cetak Bukti Bank ' + H.esc(a.getAttribute('data-jenis')) + '</span>' +
+      '<span class="pill ' + (n ? 'pill-gray' : 'pill-green') + '">' + (n ? 'Dicetak ' + n + '×' : 'Belum dicetak') + '</span></a>';
+    panel.hidden = false;
+    var r = a.getBoundingClientRect();
+    var w = panel.offsetWidth, h = panel.offsetHeight;
+    var top = r.bottom + 6;
+    if (top + h > window.innerHeight - 8 && r.top - h - 6 > 8) top = r.top - h - 6;   // tidak muat di bawah: buka ke atas
+    panel.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+    panel.style.top = Math.max(8, top) + 'px';
+    panel.querySelector('.sj-item').focus();
+  }
+  if (res) {
+    panel = document.createElement('div');
+    panel.className = 'sj-panel';
+    panel.setAttribute('role', 'menu');
+    panel.hidden = true;
+    document.body.appendChild(panel);
+    // berjalan sebelum penangan [data-export] di document: fokus kembali ke nomor bukti dulu, baru dialog dibuka
+    panel.addEventListener('click', function (ev) { if (ev.target.closest('.sj-item')) closeMenu(true); });
+    document.addEventListener('click', function (ev) {
+      var a = ev.target.closest && ev.target.closest('[data-bukti-menu]');
+      if (a) { ev.preventDefault(); openMenu(a); return; }
+      if (!ev.target.closest || !ev.target.closest('.sj-panel')) closeMenu(false);
+    });
+    document.addEventListener('keydown', function (ev) { if (!panel.hidden && ev.key === 'Escape') closeMenu(true); });
+    window.addEventListener('resize', function () { closeMenu(false); });
+    document.addEventListener('scroll', function () { if (!panel.hidden) closeMenu(false); }, true);
+    document.addEventListener('hme:bukti-printed', function (ev) {
+      var counts = ev.detail || {};
+      Array.prototype.forEach.call(res.querySelectorAll('[data-bukti-menu]'), function (a) {
+        var n = counts[a.getAttribute('data-id')];
+        if (n) a.setAttribute('data-n', n);
+      });
+    });
+  }
+
   if (res && H.live) {
     var busy = false;
     H.live.on(['transactions', 'master'], function () {
@@ -62,7 +116,7 @@
       fetch(H.url('/transactions') + '?' + q + (q ? '&' : '') + 'partial=1', { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
         .then(function (r) { if (r.status === 401) { window.location.href = H.url('/login'); return null; } return r.ok ? r.text() : null; })
         .then(function (html) {
-          if (html !== null) { res.innerHTML = html; applySel(); H.toast('Data transaksi diperbarui.', 'info', 2500); }
+          if (html !== null) { closeMenu(false); res.innerHTML = html; applySel(); H.toast('Data transaksi diperbarui.', 'info', 2500); }
         })
         .catch(function () { /* koneksi terputus: coba lagi pada deteksi perubahan berikutnya */ })
         .then(function () { busy = false; });
