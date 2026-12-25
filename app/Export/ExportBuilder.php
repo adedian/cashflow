@@ -1462,14 +1462,7 @@ final class ExportBuilder
         if (!$all && !isset($coa[$sel])) {
             $sel = \App\Services\JournalService::pettyId();
         }
-        $built = \App\Services\JournalService::build($to);
-        $blocks = [];
-        foreach ($all ? array_keys($coa) : [$sel] as $id) {
-            $led = \App\Services\JournalService::ledger((int) $id, $from, $to, $built);
-            if (!$all || $led['rows'] || bccomp($led['opening'], '0', 2) !== 0) {
-                $blocks[] = $led;
-            }
-        }
+        $blocks = \App\Services\JournalService::ledgers($all ? 0 : (int) $sel, $from, $to);
         if (!$blocks) {
             return;
         }

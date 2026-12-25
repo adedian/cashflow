@@ -436,6 +436,26 @@ final class JournalService
     }
 
     /**
+     * Buku Besar untuk layar & cetak: satu akun bila $coaId > 0; bila 0, semua akun yang punya saldo awal atau mutasi (urut kode).
+     * @return array<int,array>
+     */
+    public static function ledgers(int $coaId, string $from, string $to, ?array $built = null): array
+    {
+        $built ??= self::build($to);
+        if ($coaId > 0) {
+            return [self::ledger($coaId, $from, $to, $built)];
+        }
+        $out = [];
+        foreach (array_keys(self::coa()) as $id) {
+            $led = self::ledger((int) $id, $from, $to, $built);
+            if ($led['rows'] || bccomp($led['opening'], '0', 2) !== 0) {
+                $out[] = $led;
+            }
+        }
+        return $out;
+    }
+
+    /**
      * Neraca saldo periode: per akun saldo awal (sebelum $from), mutasi debit/kredit, saldo akhir (menurut saldo normal akun).
      * @return array{rows:array,sum:array<string,string>,balanced:bool,pending:array}
      */

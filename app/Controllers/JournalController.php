@@ -84,14 +84,13 @@ final class JournalController extends Controller
         [$from, $to, $lock] = $this->period();
         $coa = JournalService::coa();
         $sel = $this->req->int('coa');
-        if ($sel === 0 || !isset($coa[$sel])) {
-            $sel = JournalService::pettyId();   // bawaan: Kas Kecil
-        }
-        $led = $sel ? JournalService::ledger($sel, $from, $to) : null;
-        $actions = self::printButton('buku_besar', 'Buku Besar', http_build_query(['coa' => $sel, 'from' => $from, 'to' => $to]), 'Cetak akun ini')
-            . self::printButton('buku_besar', 'Buku Besar — semua akun', http_build_query(['coa' => 'semua', 'from' => $from, 'to' => $to]), 'Cetak semua akun');
+        $sel = isset($coa[$sel]) ? $sel : 0;   // bawaan (juga saat pilihan dikosongkan): semua akun
+        $built = JournalService::build($to);
+        $blocks = JournalService::ledgers($sel, $from, $to, $built);
+        $actions = $sel ? self::printButton('buku_besar', 'Buku Besar', http_build_query(['coa' => $sel, 'from' => $from, 'to' => $to]), 'Cetak akun ini') : '';
+        $actions .= self::printButton('buku_besar', 'Buku Besar — semua akun', http_build_query(['coa' => 'semua', 'from' => $from, 'to' => $to]), 'Cetak semua akun');
         Page::set(['title' => 'Jurnal', 'subtitle' => 'Buku besar per akun dengan saldo berjalan', 'tabs' => $this->tabs('ledger'), 'actions' => $actions]);
-        return $this->view('journal/ledger', ['coa' => $coa, 'sel' => $sel, 'led' => $led, 'from' => $from, 'to' => $to, 'lock' => $lock]);
+        return $this->view('journal/ledger', ['coa' => $coa, 'sel' => $sel, 'blocks' => $blocks, 'pending' => JournalService::pendingSum($built['pending']), 'from' => $from, 'to' => $to, 'lock' => $lock]);
     }
 
     /* ---------------- Neraca Saldo ---------------- */
