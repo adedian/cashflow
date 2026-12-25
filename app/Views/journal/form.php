@@ -1,5 +1,5 @@
 <?php
-/** @var array $t @var array $errors @var ?int $id @var array $coa */
+/** @var array $t @var array $errors @var ?int $id @var array $coa @var array $templates */
 $v = static fn(string $k, $d = '') => $t[$k] ?? $d;
 $fe = static fn(string $k) => isset($errors[$k]) ? '<div class="err">' . e($errors[$k]) . '</div>' : '';
 $action = $id ? url('/journal/' . $id) : url('/journal');
@@ -27,17 +27,27 @@ $renderLine = static function (array $l) use ($coaOpts): string {
   <form method="post" action="<?= e($action) ?>" id="jrForm" novalidate>
     <?= csrf_field() ?>
     <div class="form-grid">
+      <?php if ($templates): ?>
+      <div class="field full">
+        <label for="jrTemplate">Contoh transaksi (opsional)</label>
+        <select class="input" id="jrTemplate" data-no-combo>
+          <option value="">— isi sendiri —</option>
+          <?php foreach ($templates as $k => $m): ?><option value="<?= e($k) ?>" data-desc="<?= e($m['desc']) ?>" data-d="<?= e($m['d']) ?>" data-c="<?= e($m['c']) ?>" data-hint="<?= e($m['hint']) ?>"><?= e($m['label']) ?></option><?php endforeach; ?>
+        </select>
+        <span class="help" id="jrHint">Memilih contoh mengisi keterangan serta akun debit (baris 1) dan kredit (baris 2); nominal diisi sendiri.</span>
+      </div>
+      <?php endif; ?>
       <div class="field">
         <label for="entry_date">Tanggal <span class="req">*</span></label>
         <input class="input" type="date" id="entry_date" name="entry_date" value="<?= e($v('entry_date')) ?>" required><?= $fe('entry_date') ?>
       </div>
       <div class="field">
         <label for="voucher_code">Kode jurnal</label>
-        <input class="input" id="voucher_code" type="text" value="<?= e($v('voucher_code')) ?>" readonly tabindex="-1" placeholder="Otomatis saat disimpan (JU yy/bb/nnn)">
+        <input class="input" id="voucher_code" type="text" value="<?= e($v('voucher_code')) ?>" readonly tabindex="-1" placeholder="Otomatis saat disimpan (JM yy/bb/nnn)">
       </div>
       <div class="field full">
         <label for="description">Keterangan <span class="req">*</span></label>
-        <input class="input" id="description" name="description" maxlength="500" value="<?= e($v('description')) ?>" placeholder="mis. Penyesuaian biaya dibayar di muka"><?= $fe('description') ?>
+        <input class="input" id="description" name="description" maxlength="500" value="<?= e($v('description')) ?>" placeholder="mis. Amortisasi sewa kantor bulan Desember"><?= $fe('description') ?>
       </div>
       <div class="field full">
         <label>Baris jurnal <span class="req">*</span></label>
@@ -47,12 +57,12 @@ $renderLine = static function (array $l) use ($coaOpts): string {
         <div><button type="button" class="btn btn-ghost btn-sm" id="jlAdd"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah baris</button></div>
         <div class="jl-total" id="jlTotal" aria-live="polite">Total debit <b id="jlTd">0</b> · total kredit <b id="jlTc">0</b> · <span id="jlDiff"></span></div>
         <?= $fe('lines') ?>
-        <span class="help">Isi debit ATAU kredit pada tiap baris. Jurnal hanya dapat disimpan bila total debit sama dengan total kredit. Akun & kodenya dikelola Super Admin di Jurnal → Daftar Akun.</span>
+        <span class="help">Isi debit ATAU kredit pada tiap baris. Jurnal hanya dapat disimpan bila total debit sama dengan total kredit. Akun kas, bank, dan Kas Kecil tidak tersedia karena jurnal memorial khusus non-kas. Akun & kodenya dikelola Super Admin di Jurnal → Daftar Akun.</span>
       </div>
     </div>
     <div class="mt-3" style="display:flex;gap:10px;flex-wrap:wrap">
       <button class="btn" type="submit">Simpan</button>
-      <a class="btn btn-ghost" href="<?= e($id ? url('/journal/' . $id) : url('/journal')) ?>">Batal</a>
+      <a class="btn btn-ghost" href="<?= e($id ? url('/journal/' . $id) : url('/journal/memorial')) ?>">Batal</a>
     </div>
   </form>
 </section>

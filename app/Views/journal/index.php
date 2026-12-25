@@ -23,7 +23,8 @@ $pill = ['transaksi' => 'pill-blue', 'kaskecil' => 'pill-yellow', 'saldo' => 'pi
 
 <?php require __DIR__ . '/_pending.php'; ?>
 
-<section class="card card-flush mt-2">
+<div class="jr-scroll mt-2">
+<section class="card card-flush jr-list">
   <div class="table-wrap"><table class="tbl jr-tbl">
     <thead><tr><th>Tanggal</th><th>Bukti</th><th>Keterangan / akun</th><th class="r">Debit</th><th class="r">Kredit</th></tr></thead>
     <?php foreach ($rows as $e): ?>
@@ -47,4 +48,5 @@ $pill = ['transaksi' => 'pill-blue', 'kaskecil' => 'pill-yellow', 'saldo' => 'pi
     <tfoot><tr class="tot"><td colspan="3"><b>Total (<?= count($rows) ?> jurnal)</b></td><td class="r num"><b><?= e(money($debit, false)) ?></b></td><td class="r num"><b><?= e(money($credit, false)) ?></b></td></tr></tfoot>
   </table></div>
 </section>
-<p class="help mt-1">Jurnal <b>Transaksi</b> dan <b>Kas Kecil</b> dibentuk otomatis dari data yang ada (ubah/batal di sumbernya, jurnal ikut berubah); <b>Manual</b> adalah jurnal penyesuaian. Akun &amp; pemetaannya dikelola Super Admin di tab Daftar Akun. Catatan yang rekening / kategorinya belum punya akun tidak dijurnal (tab Belum Dipetakan).</p>
+<p class="help mt-1">Jurnal <b>Transaksi</b> dan <b>Kas Kecil</b> dibentuk otomatis dari data yang ada (ubah/batal di sumbernya, jurnal ikut berubah); <b>Memorial</b> adalah jurnal non-kas/penyesuaian dari tab Jurnal Memorial. Akun &amp; pemetaannya dikelola Super Admin di tab Daftar Akun. Catatan yang rekening / kategorinya belum punya akun tidak dijurnal (tab Belum Dipetakan).</p>
+</div>

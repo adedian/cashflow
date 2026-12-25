@@ -19,8 +19,9 @@ $srcLabel = \App\Services\JournalService::SRC_LABEL;
 
 <?php require __DIR__ . '/_pending.php'; ?>
 <?php if (!$blocks): ?><section class="card mt-2"><p class="muted mb-0">Tidak ada saldo maupun mutasi pada periode ini.</p></section><?php endif; ?>
+<?php if ($blocks): ?><div class="jr-scroll mt-2"><?php endif; ?>
 <?php foreach ($blocks as $led): $c = $led['coa']; ?>
-<section class="card card-flush mt-2">
+<section class="card card-flush jr-list mt-2">
   <div class="card-head"><div><h2><?= e($c['code'] . ' — ' . $c['name']) ?></h2><span class="muted" style="font-size:12.5px"><?= e($types[$c['type']] ?? $c['type']) ?> · saldo normal <?= \App\Services\JournalService::normalDebit($c) ? 'debit' : 'kredit' ?></span></div></div>
   <div class="table-wrap"><table class="tbl">
     <?php if ($sel === 0): /* lebar kolom sama di semua akun */ ?><colgroup><col style="width:8%"><col style="width:9%"><col style="width:8%"><col style="width:39%"><col style="width:12%"><col style="width:12%"><col style="width:12%"></colgroup><?php endif; ?>
@@ -39,7 +40,8 @@ $srcLabel = \App\Services\JournalService::SRC_LABEL;
       </tr>
       <?php endforeach; ?>
       <?php if (!$led['rows']): ?><tr><td colspan="7" class="muted">Tidak ada mutasi pada periode ini.</td></tr><?php endif; ?>
-      <tr class="tot"><td colspan="4"><b>Total mutasi / saldo akhir</b></td><td class="r num"><b><?= e(money($led['debit'], false)) ?></b></td><td class="r num"><b><?= e(money($led['credit'], false)) ?></b></td><td class="r num"><b><?= e(money($led['closing'])) ?></b></td></tr>
+      <tr class="tot<?= $sel !== 0 ? ' jr-sum' : '' ?>"><td colspan="4"><b>Total mutasi / saldo akhir</b></td><td class="r num"><b><?= e(money($led['debit'], false)) ?></b></td><td class="r num"><b><?= e(money($led['credit'], false)) ?></b></td><td class="r num"><b><?= e(money($led['closing'])) ?></b></td></tr>
     </tbody></table></div>
 </section>
 <?php endforeach; ?>
+<?php if ($blocks): ?></div><?php endif; ?>

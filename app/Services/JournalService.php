@@ -46,7 +46,7 @@ final class JournalService
         'kas kecil' => self::PETTY, 'bon sementara' => '114400', 'piutang karyawan' => '114300', 'uang muka' => '117200',
         'pembayaran hutang usaha' => '211000',
     ];
-    public const SRC_LABEL = ['transaksi' => 'Transaksi', 'kaskecil' => 'Kas Kecil', 'saldo' => 'Saldo awal', 'manual' => 'Manual'];
+    public const SRC_LABEL = ['transaksi' => 'Transaksi', 'kaskecil' => 'Kas Kecil', 'saldo' => 'Saldo awal', 'manual' => 'Memorial'];
 
     private static ?array $coa = null;
 
@@ -456,6 +456,70 @@ final class JournalService
     }
 
     /**
+     * Akun kas & bank: rekening perusahaan, Kas Kecil, dan akun berjenis "Kas & Bank" (kecuali Transit). Saldonya berasal dari menu
+     * Transaksi / Kas Kecil, sehingga tidak boleh dipakai di Jurnal Memorial (jurnal non-kas).
+     * @return array<int,bool> coa_id => true
+     */
+    public static function cashIds(): array
+    {
+        $ids = [self::pettyId() => true];
+        foreach (Db::all('SELECT coa_id FROM accounts WHERE coa_id IS NOT NULL') as $a) {
+            $ids[(int) $a['coa_id']] = true;
+        }
+        foreach (self::coa() as $id => $c) {
+            if (($c['subgroup'] ?? '') === 'Kas & Bank' && $c['code'] !== self::TRANSIT) {
+                $ids[$id] = true;
+            }
+        }
+        return $ids;
+    }
+
+    /**
+     * Daftar Jurnal Memorial (termasuk yang dibatalkan, agar dapat dibuka & dipulihkan). Total hanya menghitung yang aktif.
+     * @param string $status '' = semua, 'aktif', 'batal'
+     * @return array{rows:array,debit:string,credit:string,active:int}
+     */
+    public static function memorials(string $from, string $to, string $q = '', string $status = ''): array
+    {
+        $coa = self::coa();
+        $where = 'e.entry_date BETWEEN ? AND ?' . ($status === 'aktif' ? ' AND e.voided_at IS NULL' : ($status === 'batal' ? ' AND e.voided_at IS NOT NULL' : ''));
+        $rows = [];
+        foreach (Db::all("SELECT e.id, e.entry_date, e.voucher_code, e.description, e.voided_at FROM journal_entries e WHERE $where ORDER BY e.entry_date, e.id", [$from, $to]) as $e) {
+            $rows[(int) $e['id']] = $e + ['lines' => []];
+        }
+        foreach (Db::all("SELECT l.entry_id, l.coa_id, l.debit, l.credit, l.memo FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id WHERE $where ORDER BY l.entry_id, l.line_no", [$from, $to]) as $l) {
+            if (isset($rows[(int) $l['entry_id']])) {
+                $rows[(int) $l['entry_id']]['lines'][] = $l;
+            }
+        }
+        $q = mb_strtolower($q);
+        $td = '0.00';
+        $tc = '0.00';
+        $active = 0;
+        foreach ($rows as $id => $e) {
+            if ($q !== '') {
+                $hay = mb_strtolower($e['voucher_code'] . ' ' . $e['description']);
+                foreach ($e['lines'] as $l) {
+                    $a = $coa[(int) $l['coa_id']] ?? [];
+                    $hay .= ' ' . mb_strtolower(($a['code'] ?? '') . ' ' . ($a['name'] ?? '') . ' ' . $l['memo']);
+                }
+                if (mb_strpos($hay, $q) === false) {
+                    unset($rows[$id]);
+                    continue;
+                }
+            }
+            if ($e['voided_at'] === null) {
+                $active++;
+                foreach ($e['lines'] as $l) {
+                    $td = bcadd($td, (string) $l['debit'], 2);
+                    $tc = bcadd($tc, (string) $l['credit'], 2);
+                }
+            }
+        }
+        return ['rows' => array_values($rows), 'debit' => $td, 'credit' => $tc, 'active' => $active];
+    }
+
+    /**
      * Neraca saldo periode: per akun saldo awal (sebelum $from), mutasi debit/kredit, saldo akhir (menurut saldo normal akun).
      * @return array{rows:array,sum:array<string,string>,balanced:bool,pending:array}
      */
@@ -577,9 +641,9 @@ final class JournalService
         return ['categories' => $nc, 'accounts' => $na, 'skipped' => $skip];
     }
 
-    /** Kode jurnal manual berikutnya ("JU mm/nn"), di bawah kunci. */
+    /** Kode jurnal memorial berikutnya ("JM yy/bb/nnn"), di bawah kunci. */
     public static function newManualCode(string $date): string
     {
-        return VoucherCode::next('journal_entries', 'JU', $date);
+        return VoucherCode::next('journal_entries', 'JM', $date);
     }
 }

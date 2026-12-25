@@ -18,8 +18,9 @@ $link = static fn(array $q) => url('/journal/unmapped') . ($q ? '?' . http_build
 <?php else: ?>
 <div class="alert alert-warn"><b><?= (int) $sum['n'] ?> catatan belum dijurnal</b> (masuk <?= e(money($sum['in'])) ?>, keluar <?= e(money($sum['out'])) ?>). Begitu akunnya diisi, catatan otomatis masuk Buku Besar.<?= $lock ? ' Tutup bulan aktif: hanya periode berjalan yang tampil.' : '' ?></div>
 
+<div class="jr-scroll mt-2">
 <?php if ($isAdmin): ?><form method="post" action="<?= e(url('/journal/mapping')) ?>"><?= csrf_field() ?><input type="hidden" name="back" value="unmapped"><?php endif; ?>
-<section class="card card-flush mt-2">
+<section class="card card-flush jr-list mt-2">
   <div class="card-head"><h2>Yang belum punya akun</h2></div>
   <div class="table-wrap"><table class="tbl">
     <thead><tr><th>Rekening / kategori</th><th class="r">Catatan</th><th class="r">Masuk</th><th class="r">Keluar</th><?php if ($isAdmin): ?><th>Petakan ke akun</th><?php endif; ?></tr></thead>
@@ -37,7 +38,7 @@ $link = static fn(array $q) => url('/journal/unmapped') . ($q ? '?' . http_build
 </section>
 <?php if ($isAdmin): ?><div class="mt-2"><button class="btn" type="submit" data-no-lock>Simpan pemetaan</button></div></form><?php endif; ?>
 
-<section class="card card-flush mt-2">
+<section class="card card-flush jr-list mt-2">
   <div class="card-head"><h2>Catatan yang menunggu (<?= (int) $total ?>)</h2><?php if ($only !== ''): ?><a class="btn btn-ghost btn-sm" href="<?= e($link([])) ?>">Tampilkan semua</a><?php endif; ?></div>
   <div class="table-wrap"><table class="tbl">
     <thead><tr><th>Tanggal</th><th>Bukti</th><th>Sumber</th><th>Keterangan</th><th>Menunggu akun</th><th class="r">Masuk</th><th class="r">Keluar</th></tr></thead>
@@ -62,4 +63,5 @@ $link = static fn(array $q) => url('/journal/unmapped') . ($q ? '?' . http_build
   <?php if ($page < $pages): ?><a class="btn btn-ghost btn-sm" href="<?= e($link(array_filter(['only' => $only, 'page' => $page + 1]))) ?>">Berikutnya ›</a><?php endif; ?>
 </p>
 <?php endif; ?>
+</div>
 <?php endif; ?>

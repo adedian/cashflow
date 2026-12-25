@@ -85,6 +85,7 @@ return [
 
     // --- jurnal: umum (otomatis + manual), buku besar, neraca saldo, daftar akun, belum dipetakan; ubah akun & pemetaan khusus Super Admin ---
     ['GET',  '/journal',                     'JournalController@index',         'perm:journal.view'],
+    ['GET',  '/journal/memorial',            'JournalController@memorial',      'perm:journal.view'],
     ['GET',  '/journal/ledger',              'JournalController@ledger',        'perm:journal.view'],
     ['GET',  '/journal/trial',               'JournalController@trial',         'perm:journal.view'],
     ['GET',  '/journal/accounts',            'JournalController@accounts',      'perm:journal.view'],

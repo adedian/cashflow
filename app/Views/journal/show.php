@@ -5,7 +5,7 @@ $td = '0.00'; $tc = '0.00';
 foreach ($e['lines'] as $l) { $td = bcadd($td, (string) $l['debit'], 2); $tc = bcadd($tc, (string) $l['credit'], 2); }
 ?>
 <section class="card">
-  <div class="card-head"><div><h2><?= e($e['voucher_code'] ?: '#' . (int) $e['id']) ?> · <?= e(fmt_date($e['entry_date'])) ?></h2><span class="muted" style="font-size:12.5px">Jurnal manual — dicatat oleh <?= e($e['created_name'] ?? '-') ?></span></div><?php if ($void): ?><span class="pill pill-gray">Dibatalkan</span><?php endif; ?></div>
+  <div class="card-head"><div><h2><?= e($e['voucher_code'] ?: '#' . (int) $e['id']) ?> · <?= e(fmt_date($e['entry_date'])) ?></h2><span class="muted" style="font-size:12.5px">Jurnal memorial — dicatat oleh <?= e($e['created_name'] ?? '-') ?></span></div><?php if ($void): ?><span class="pill pill-gray">Dibatalkan</span><?php endif; ?></div>
   <?php if ($void): ?><div class="alert alert-warn mb-2">Dibatalkan <?= e(fmt_date($e['voided_at'], 'd/m/Y H:i')) ?> oleh <?= e($e['voided_name'] ?? '-') ?>. Alasan: <?= e($e['void_reason'] ?? '-') ?>. Tidak dihitung dalam Jurnal Umum, Buku Besar & Neraca Saldo.</div><?php endif; ?>
   <p><?= e($e['description']) ?></p>
   <div class="table-wrap"><table class="tbl">

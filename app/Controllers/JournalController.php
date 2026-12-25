@@ -16,12 +16,22 @@ use App\Services\Version;
 use RuntimeException;
 
 /**
- * Menu Jurnal: Jurnal Umum (otomatis dari Transaksi/Kas Kecil + manual), Buku Besar, Neraca Saldo, Daftar Akun, Belum Dipetakan.
- * Hak akses: journal.view / journal.create / journal.edit / journal.delete (jurnal manual). Daftar Akun & Belum Dipetakan dapat dilihat
+ * Menu Jurnal: Jurnal Umum (otomatis dari Transaksi/Kas Kecil + memorial), Jurnal Memorial (non-kas), Buku Besar, Neraca Saldo, Daftar Akun, Belum Dipetakan.
+ * Hak akses: journal.view / journal.create / journal.edit / journal.delete (jurnal memorial). Daftar Akun & Belum Dipetakan dapat dilihat
  * dengan journal.view; menambah/mengubah akun dan memetakan khusus Super Admin.
  */
 final class JournalController extends Controller
 {
+    /** Contoh transaksi memorial (pengisi cepat formulir): label, keterangan awal, kode akun debit & kredit ('' = pilih sendiri), petunjuk. */
+    private const TEMPLATES = [
+        'bon' => ['Pertanggungjawaban bon sementara', 'Pertanggungjawaban bon sementara - ', '', '114400', 'Debit: akun beban sesuai nota. Kredit: Bon Sementara sebesar yang dipertanggungjawabkan (uang sisa yang kembali dicatat di Transaksi).'],
+        'um' => ['Realisasi uang muka pembelian', 'Realisasi uang muka pembelian - ', '520000', '117200', 'Barang/jasa sudah diterima: pindahkan dari Uang Muka Pembelian ke beban atau persediaan.'],
+        'akrual' => ['Beban belum dibayar (akrual)', 'Beban yang masih harus dibayar - ', '', '219100', 'Debit: akun beban. Saat dibayar nanti, pakai kategori yang akunnya Hutang Lain-lain agar beban tidak tercatat dua kali.'],
+        'amortisasi' => ['Amortisasi sewa dibayar di muka', 'Amortisasi sewa kantor bulan ', '516000', '119200', 'Bagian sewa yang sudah terpakai bulan ini dipindahkan menjadi biaya.'],
+        'susut' => ['Penyusutan aset tetap', 'Penyusutan aset tetap bulan ', '', '148000', 'Debit: akun beban penyusutan (buat di Daftar Akun bila belum ada). Kredit: akumulasi penyusutan kendaraan atau inventaris.'],
+        'koreksi' => ['Koreksi / reklasifikasi akun', 'Koreksi: ', '', '', 'Debit: akun yang benar. Kredit: akun yang tadinya keliru.'],
+    ];
+
     private function isAdmin(): bool
     {
         return ($this->user()['role'] ?? '') === 'super_admin';
@@ -29,7 +39,7 @@ final class JournalController extends Controller
 
     private function tabs(string $active): array
     {
-        $t = [['k' => 'index', 'l' => 'Jurnal Umum', 'h' => '/journal'], ['k' => 'ledger', 'l' => 'Buku Besar', 'h' => '/journal/ledger'], ['k' => 'trial', 'l' => 'Neraca Saldo', 'h' => '/journal/trial'],
+        $t = [['k' => 'index', 'l' => 'Jurnal Umum', 'h' => '/journal'], ['k' => 'memorial', 'l' => 'Jurnal Memorial', 'h' => '/journal/memorial'], ['k' => 'ledger', 'l' => 'Buku Besar', 'h' => '/journal/ledger'], ['k' => 'trial', 'l' => 'Neraca Saldo', 'h' => '/journal/trial'],
             ['k' => 'accounts', 'l' => 'Daftar Akun', 'h' => '/journal/accounts'], ['k' => 'unmapped', 'l' => 'Belum Dipetakan', 'h' => '/journal/unmapped']];
         return array_map(static fn($x) => ['href' => url($x['h']), 'label' => $x['l'], 'active' => $x['k'] === $active], $t);
     }
@@ -69,13 +79,30 @@ final class JournalController extends Controller
         $q = mb_strtolower(mb_substr($this->req->str('q'), 0, 100));
         $list = JournalService::listing($from, $to, $src, $q);
         $exp = http_build_query(['from' => $from, 'to' => $to, 'src' => $src, 'q' => $q]);
-        $actions = $this->can('journal.create') ? '<a class="btn btn-orange" href="' . e(url('/journal/new')) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Jurnal manual</a>' : '';
+        $actions = $this->can('journal.create') ? '<a class="btn btn-orange" href="' . e(url('/journal/new')) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Jurnal memorial</a>' : '';
         $actions .= self::printButton('jurnal_umum', 'Jurnal Umum', $exp);
-        Page::set(['title' => 'Jurnal', 'subtitle' => 'Jurnal umum otomatis dari Transaksi & Kas Kecil, ditambah jurnal manual', 'tabs' => $this->tabs('index'), 'actions' => $actions]);
+        Page::set(['title' => 'Jurnal', 'subtitle' => 'Jurnal umum otomatis dari Transaksi & Kas Kecil, ditambah jurnal memorial', 'tabs' => $this->tabs('index'), 'actions' => $actions, 'bodyClass' => 'jr-fit']);
         return $this->view('journal/index', [
             'rows' => $list['rows'], 'from' => $from, 'to' => $to, 'lock' => $lock, 'src' => $src, 'q' => $q === '' ? '' : $this->req->str('q'),
             'coa' => JournalService::coa(), 'debit' => $list['debit'], 'credit' => $list['credit'], 'pending' => $list['pending'],
         ]);
+    }
+
+    /* ---------------- Jurnal Memorial ---------------- */
+    public function memorial(): Response
+    {
+        [$from, $to, $lock] = $this->period();
+        if (!$lock && $this->req->str('to') === '') {
+            $to = max($from, date('Y-m-t'));   // memorial penyesuaian lazim bertanggal akhir bulan
+        }
+        $q = mb_substr($this->req->str('q'), 0, 100);
+        $status = $this->req->str('status');
+        $status = in_array($status, ['aktif', 'batal'], true) ? $status : '';
+        $list = JournalService::memorials($from, $to, $q, $status);
+        $actions = $this->can('journal.create') ? '<a class="btn btn-orange" href="' . e(url('/journal/new')) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Jurnal memorial baru</a>' : '';
+        $actions .= self::printButton('jurnal_memorial', 'Jurnal Memorial', http_build_query(['from' => $from, 'to' => $to, 'q' => $q]));
+        Page::set(['title' => 'Jurnal', 'subtitle' => 'Jurnal memorial: transaksi non-kas (penyesuaian, akrual, penyusutan, koreksi)', 'tabs' => $this->tabs('memorial'), 'actions' => $actions, 'bodyClass' => 'jr-fit']);
+        return $this->view('journal/memorial', $list + ['from' => $from, 'to' => $to, 'lock' => $lock, 'q' => $q, 'status' => $status, 'coa' => JournalService::coa()]);
     }
 
     /* ---------------- Buku Besar ---------------- */
@@ -89,7 +116,7 @@ final class JournalController extends Controller
         $blocks = JournalService::ledgers($sel, $from, $to, $built);
         $actions = $sel ? self::printButton('buku_besar', 'Buku Besar', http_build_query(['coa' => $sel, 'from' => $from, 'to' => $to]), 'Cetak akun ini') : '';
         $actions .= self::printButton('buku_besar', 'Buku Besar — semua akun', http_build_query(['coa' => 'semua', 'from' => $from, 'to' => $to]), 'Cetak semua akun');
-        Page::set(['title' => 'Jurnal', 'subtitle' => 'Buku besar per akun dengan saldo berjalan', 'tabs' => $this->tabs('ledger'), 'actions' => $actions]);
+        Page::set(['title' => 'Jurnal', 'subtitle' => 'Buku besar per akun dengan saldo berjalan', 'tabs' => $this->tabs('ledger'), 'actions' => $actions, 'bodyClass' => 'jr-fit']);
         return $this->view('journal/ledger', ['coa' => $coa, 'sel' => $sel, 'blocks' => $blocks, 'pending' => JournalService::pendingSum($built['pending']), 'from' => $from, 'to' => $to, 'lock' => $lock]);
     }
 
@@ -98,11 +125,11 @@ final class JournalController extends Controller
     {
         [$from, $to, $lock] = $this->period();
         $actions = self::printButton('neraca_saldo', 'Neraca Saldo', http_build_query(['from' => $from, 'to' => $to]));
-        Page::set(['title' => 'Jurnal', 'subtitle' => 'Neraca saldo: saldo awal, mutasi, dan saldo akhir tiap akun', 'tabs' => $this->tabs('trial'), 'actions' => $actions]);
+        Page::set(['title' => 'Jurnal', 'subtitle' => 'Neraca saldo: saldo awal, mutasi, dan saldo akhir tiap akun', 'tabs' => $this->tabs('trial'), 'actions' => $actions, 'bodyClass' => 'jr-fit']);
         return $this->view('journal/trial', ['t' => JournalService::trial($from, $to), 'from' => $from, 'to' => $to, 'lock' => $lock]);
     }
 
-    /* ---------------- jurnal manual ---------------- */
+    /* ---------------- jurnal memorial: detail & formulir ---------------- */
     private function loadEntry(int $id): array
     {
         $e = Db::one('SELECT e.*, uc.full_name AS created_name, uv.full_name AS voided_name FROM journal_entries e LEFT JOIN users uc ON uc.id = e.created_by LEFT JOIN users uv ON uv.id = e.voided_by WHERE e.id = ?', [$id]);
@@ -116,18 +143,26 @@ final class JournalController extends Controller
     public function show(string $id): Response
     {
         $e = $this->loadEntry((int) $id);
-        $actions = '<a class="btn btn-light" href="' . e(url('/journal')) . '">Kembali</a>';
+        $actions = '<a class="btn btn-light" href="' . e(url('/journal/memorial')) . '">Kembali</a>'
+            . self::printButton('bukti_memorial', 'Bukti Memorial', http_build_query(['id' => (int) $e['id']]), 'Cetak bukti');
         if ($this->can('journal.edit') && $e['voided_at'] === null) {
             $actions .= '<a class="btn btn-orange" href="' . e(url('/journal/' . (int) $e['id'] . '/edit')) . '"><svg class="i i-sm"><use href="#i-edit"/></svg>Ubah</a>';
         }
-        Page::set(['title' => 'Detail jurnal manual', 'subtitle' => ($e['voucher_code'] ?: '-') . ' · ' . fmt_date($e['entry_date']), 'actions' => $actions]);
+        Page::set(['title' => 'Detail jurnal memorial', 'subtitle' => ($e['voucher_code'] ?: '-') . ' · ' . fmt_date($e['entry_date']), 'actions' => $actions]);
         return $this->view('journal/show', ['e' => $e, 'canDelete' => $this->can('journal.delete')]);
     }
 
     private function form(array $t, array $errors, ?int $id, int $status = 200): Response
     {
-        Page::set(['title' => $id ? 'Ubah jurnal manual' : 'Jurnal manual', 'subtitle' => 'Debit harus sama dengan kredit', 'scripts' => ['journal.js']]);
-        $r = $this->view('journal/form', ['t' => $t, 'errors' => $errors, 'id' => $id, 'coa' => array_filter(JournalService::coa(), static fn($c) => (int) $c['is_active'] === 1)]);
+        Page::set(['title' => $id ? 'Ubah jurnal memorial' : 'Jurnal memorial baru', 'subtitle' => 'Transaksi non-kas; debit harus sama dengan kredit', 'scripts' => ['journal.js']]);
+        $cash = JournalService::cashIds();
+        $used = array_flip(array_map(static fn($l) => (int) ($l['coa_id'] ?? 0), $t['lines'] ?? []));   // akun yang sudah terisi tetap tampil
+        $pick = array_filter(JournalService::coa(), static fn($c) => (int) $c['is_active'] === 1 && (!isset($cash[(int) $c['id']]) || isset($used[(int) $c['id']])));
+        $templates = [];
+        foreach (self::TEMPLATES as $k => [$label, $desc, $d, $k2, $hint]) {
+            $templates[$k] = ['label' => $label, 'desc' => $desc, 'd' => $d !== '' ? (string) JournalService::findByCode($d) : '', 'c' => $k2 !== '' ? (string) JournalService::findByCode($k2) : '', 'hint' => $hint];
+        }
+        $r = $this->view('journal/form', ['t' => $t, 'errors' => $errors, 'id' => $id, 'coa' => $pick, 'templates' => $id ? [] : $templates]);
         return $status === 200 ? $r : new Response($r->body, $status, $r->headers);
     }
 
@@ -153,6 +188,7 @@ final class JournalController extends Controller
         $crs = $this->req->post['line_credit'] ?? [];
         $memos = $this->req->post['line_memo'] ?? [];
         $ok = array_flip(array_map('intval', array_column(array_filter(JournalService::coa(), static fn($c) => (int) $c['is_active'] === 1), 'id')));
+        $cash = JournalService::cashIds();
         $lines = [];
         $td = '0.00';
         $tc = '0.00';
@@ -170,6 +206,8 @@ final class JournalController extends Controller
                 $row = count($lines) + 1;
                 if (!isset($ok[$cid])) {
                     $err['lines'] ??= 'Akun baris ' . $row . ' belum dipilih / tidak valid.';
+                } elseif (isset($cash[$cid])) {
+                    $err['lines'] ??= 'Baris ' . $row . ': akun kas/bank tidak boleh dipakai di jurnal memorial (non-kas). Catat uang masuk/keluar di menu Transaksi atau Kas Kecil.';
                 }
                 if (($rawD !== '' && $d === null) || ($rawK !== '' && $k === null)) {
                     $err['lines'] ??= 'Nominal baris ' . $row . ' tidak valid.';
@@ -235,7 +273,7 @@ final class JournalController extends Controller
         } finally {
             VoucherCode::unlock($lock);
         }
-        $this->flash('success', 'Jurnal manual tersimpan.');
+        $this->flash('success', 'Jurnal memorial tersimpan.');
         return $this->redirect('/journal/' . $id);
     }
 
@@ -341,7 +379,7 @@ final class JournalController extends Controller
         }
         $rows = array_values(array_filter($all, static fn($r) => ($type === '' || $r['type'] === $type)
             && ($q === '' || mb_strpos(mb_strtolower($r['code'] . ' ' . $r['name'] . ' ' . $r['subgroup']), $q) !== false)));
-        Page::set(['title' => 'Jurnal', 'subtitle' => 'Daftar akun beserta saldo akhirnya', 'tabs' => $this->tabs('accounts'), 'scripts' => ['journal.js']]);
+        Page::set(['title' => 'Jurnal', 'subtitle' => 'Daftar akun beserta saldo akhirnya', 'tabs' => $this->tabs('accounts'), 'scripts' => ['journal.js'], 'bodyClass' => 'jr-fit']);
         return $this->view('journal/accounts', [
             'coa' => JournalService::coa(), 'rows' => $rows, 'edit' => $edit, 'types' => JournalService::TYPES, 'type' => $type, 'q' => $q === '' ? '' : $this->req->str('q'),
             'balances' => JournalService::balances($asOf), 'asOf' => $asOf, 'isAdmin' => $this->isAdmin(),
@@ -389,7 +427,7 @@ final class JournalController extends Controller
         $pages = max(1, (int) ceil(count($list) / $per));
         $page = min($pages, max(1, $this->req->int('page')));
         $coa = JournalService::coa();
-        Page::set(['title' => 'Jurnal', 'subtitle' => 'Catatan yang belum dijurnal karena rekening atau kategorinya belum punya akun', 'tabs' => $this->tabs('unmapped')]);
+        Page::set(['title' => 'Jurnal', 'subtitle' => 'Catatan yang belum dijurnal karena rekening atau kategorinya belum punya akun', 'tabs' => $this->tabs('unmapped'), 'bodyClass' => 'jr-fit']);
         return $this->view('journal/unmapped', [
             'sum' => JournalService::pendingSum($pending), 'groups' => $groups, 'rows' => array_slice($list, ($page - 1) * $per, $per), 'total' => count($list),
             'only' => $only, 'page' => $page, 'pages' => $pages, 'coa' => $coa, 'isAdmin' => $this->isAdmin(), 'lock' => $lock,
@@ -457,7 +495,7 @@ final class JournalController extends Controller
         }
         $used = (int) Db::val('SELECT (SELECT COUNT(*) FROM accounts WHERE coa_id = ?) + (SELECT COUNT(*) FROM categories WHERE coa_id = ?) + (SELECT COUNT(*) FROM journal_lines WHERE coa_id = ?)', [(int) $id, (int) $id, (int) $id]);
         if ((int) $c['is_system'] === 1 || $used > 0) {
-            $this->flash('error', 'Akun bawaan sistem atau yang masih dipakai (pemetaan / jurnal manual) tidak dapat dihapus; nonaktifkan lewat Ubah.');
+            $this->flash('error', 'Akun bawaan sistem atau yang masih dipakai (pemetaan / jurnal memorial) tidak dapat dihapus; nonaktifkan lewat Ubah.');
             return $this->redirect('/journal/accounts');
         }
         Db::tx(function () use ($id, $c) {

@@ -51,7 +51,7 @@ return [
         'petty_cash' => ['label' => 'Kas Kecil', 'actions' => [
             'view' => ['viewer', 'accounting'], 'create' => ['accounting'], 'edit' => ['accounting'], 'delete' => [],
         ]],
-        'journal' => ['label' => 'Jurnal (jurnal manual)', 'actions' => [
+        'journal' => ['label' => 'Jurnal (jurnal memorial)', 'actions' => [
             'view' => ['viewer', 'accounting'], 'create' => [], 'edit' => [], 'delete' => [],
         ]],
     ],

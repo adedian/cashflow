@@ -13,9 +13,10 @@ $m = static fn($v) => bccomp((string) $v, '0', 2) === 0 ? '' : money($v, false);
 </section>
 
 <?php $pending = $t['pending']; require __DIR__ . '/_pending.php'; ?>
-<div class="alert <?= $t['balanced'] ? 'alert-ok' : 'alert-danger' ?> mt-2"><?= $t['balanced'] ? 'Neraca saldo seimbang: total debit = total kredit.' : 'Neraca saldo TIDAK seimbang: selisih ' . money(ltrim(bcsub($t['sum']['ed'], $t['sum']['ec'], 2), '-')) . '. Periksa jurnal manual.' ?></div>
+<div class="alert <?= $t['balanced'] ? 'alert-ok' : 'alert-danger' ?> mt-2"><?= $t['balanced'] ? 'Neraca saldo seimbang: total debit = total kredit.' : 'Neraca saldo TIDAK seimbang: selisih ' . money(ltrim(bcsub($t['sum']['ed'], $t['sum']['ec'], 2), '-')) . '. Periksa jurnal memorial.' ?></div>
 
-<section class="card card-flush mt-2">
+<div class="jr-scroll mt-2">
+<section class="card card-flush jr-list">
   <div class="table-wrap"><table class="tbl">
     <thead>
       <tr><th rowspan="2">Akun</th><th rowspan="2">Kelompok</th><th class="r" colspan="2">Saldo awal</th><th class="r" colspan="2">Mutasi periode</th><th class="r" colspan="2">Saldo akhir</th></tr>
@@ -32,7 +33,10 @@ $m = static fn($v) => bccomp((string) $v, '0', 2) === 0 ? '' : money($v, false);
       </tr>
       <?php endforeach; ?>
       <?php if (!$t['rows']): ?><tr><td colspan="8" class="muted">Belum ada data jurnal.</td></tr><?php endif; ?>
+    </tbody>
+    <tfoot>
       <tr class="tot"><td colspan="2"><b>Total</b></td>
         <?php foreach (['od', 'oc', 'd', 'c', 'ed', 'ec'] as $k): ?><td class="r num"><b><?= e(money($t['sum'][$k], false)) ?></b></td><?php endforeach; ?></tr>
-    </tbody></table></div>
+    </tfoot></table></div>
 </section>
+</div>

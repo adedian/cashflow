@@ -8,7 +8,7 @@ use App\Core\Db;
 /**
  * Kode bukti otomatis: "<AWALAN> <YY>/<BB>/<NNN>" — mis. "BK 26/12/016" = bukti bank keluar ke-16 pada Desember 2026.
  *  - AWALAN: per rekening & arah (accounts.voucher_prefix_in / _out; kosong → BM untuk masuk, BK untuk keluar);
- *    Kas Kecil memakai KK (keluar) dan KM (masuk); Jurnal manual memakai JU.
+ *    Kas Kecil memakai KK (keluar) dan KM (masuk); Jurnal memorial memakai JM.
  *  - YY = tahun (2 digit), BB = bulan tanggal transaksi, NNN = nomor urut berikutnya untuk awalan yang sama pada bulan & tahun
  *    yang sama (kode yang sudah ada ikut dihitung, termasuk milik transaksi yang dibatalkan, sehingga nomor tidak dipakai ulang).
  *  - Transaksi bank: urutan dihitung PER REKENING ($accountId) — rekening yang baru punya satu bukti bulan ini mulai dari 001,

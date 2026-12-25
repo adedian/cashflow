@@ -32,7 +32,7 @@ final class ExportController extends Controller
         $need = match ($doc) {
             'transaksi', 'bukti' => 'transactions.view',
             'kaskecil' => 'petty_cash.view',
-            'jurnal_umum', 'buku_besar', 'neraca_saldo' => 'journal.view',
+            'jurnal_umum', 'jurnal_memorial', 'bukti_memorial', 'buku_besar', 'neraca_saldo' => 'journal.view',
             'hutang' => 'debt_' . \App\Controllers\DebtController::filtersFrom($this->req)['category'] . '.view',
             'piutang', 'kartu_piutang' => 'invoice_' . (in_array($this->req->str('kind'), ['lampu', 'lain'], true) ? $this->req->str('kind') : 'proyek') . '.view',
             default => null,

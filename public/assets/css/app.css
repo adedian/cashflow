@@ -1400,6 +1400,30 @@ table.tbl.tx, .tbl.tx th, .tbl.tx td, .tbl.tx td .sub, .tbl.tx td .pill, .tbl.tx
   body.master-fit .main > .watermark { flex: none; margin-top: 0; padding: 0 16px 6px; }
 }
 
+/* Jurnal, semua tab (layar >= 1100 x 720 px): "freeze panes" seperti Transaksi/Master Data. Pita biru, tab, kotak saring/formulir, dan
+   peringatan tetap diam; yang bergulir hanya .jr-scroll. Di dalamnya judul kolom menempel di atas (di Buku Besar dan Belum Dipetakan
+   judul kartunya juga) dan baris total menempel di bawah. Kelas body.jr-fit dipasang lewat Page 'bodyClass'. Layar lebih pendek:
+   halaman bergulir biasa. */
+.jr-scroll > section.card:first-child, .jr-scroll > form:first-child > section.card:first-of-type { margin-top: 0; }
+@media screen and (min-width: 1100px) and (min-height: 720px) {
+  body.jr-fit { overflow: hidden; }
+  body.jr-fit .main { height: 100vh; min-height: 0; }
+  body.jr-fit .main > .content { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-bottom: 6px; overflow-y: auto; }
+  body.jr-fit .main > .content > * { flex: none; }
+  /* kotak gulir paling kecil 240px: bila bagian atasnya membuat ruang kurang, .content yang bergulir sedikit (bukan tabelnya yang terjepit) */
+  body.jr-fit .main > .content > .jr-scroll { flex: 1 0 240px; height: 0; overflow: auto; overscroll-behavior: contain; }
+  body.jr-fit .jr-list { overflow: clip; min-width: min-content; }
+  body.jr-fit .jr-list > .table-wrap { overflow: visible; margin-top: 0; }
+  body.jr-fit .jr-list .tbl { border-collapse: separate; border-spacing: 0; }
+  body.jr-fit .jr-list .tbl thead { position: sticky; top: 0; z-index: 4; }   /* seluruh thead, karena Neraca Saldo berjudul dua baris */
+  body.jr-fit .jr-list .tbl thead th { position: static; }
+  body.jr-fit .jr-list .tbl tfoot td, body.jr-fit .jr-list .tbl tr.jr-sum td { position: sticky; bottom: 0; z-index: 3; background: #f4f7ff; border-top: 2px solid var(--line); }
+  body.jr-fit .jr-list > .card-head { position: sticky; top: 0; z-index: 5; height: 46px; box-sizing: border-box; margin: 0; padding: 0 18px; flex-wrap: nowrap; background: #fff; border-bottom: 1px solid var(--line); }
+  body.jr-fit .jr-list > .card-head > div { display: flex; align-items: baseline; gap: 10px; min-width: 0; white-space: nowrap; }
+  body.jr-fit .jr-list > .card-head ~ .table-wrap .tbl thead { top: 46px; }
+  body.jr-fit .main > .watermark { flex: none; margin-top: 0; padding: 0 16px 6px; }
+}
+
 /* Master Data: kotak cari di atas tabel */
 .master-search { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line, #e6eaf3); }
 .master-search > .i { width: 18px; height: 18px; flex: 0 0 auto; color: #8a93ad; }

@@ -1,4 +1,4 @@
-/* Jurnal manual: tambah/hapus baris, total & selisih debit-kredit otomatis (server memvalidasi ulang) */
+/* Jurnal memorial: contoh transaksi, tambah/hapus baris, total & selisih debit-kredit otomatis (server memvalidasi ulang) */
 (function () {
   'use strict';
   var box = document.getElementById('jlRows');
@@ -34,6 +34,20 @@
     box.appendChild(tpl.content.cloneNode(true));
     if (window.HMECombo) { window.HMECombo.scan(box.lastElementChild); }
     recalc();
+  });
+  /* contoh transaksi: isi keterangan (bila kosong / masih dari contoh) dan akun baris 1 (debit) & 2 (kredit) */
+  var sample = document.getElementById('jrTemplate'), lastDesc = '';
+  if (sample) sample.addEventListener('change', function () {
+    var o = sample.options[sample.selectedIndex];
+    if (!o.value) return;
+    document.getElementById('jrHint').textContent = o.getAttribute('data-hint');
+    var desc = document.getElementById('description');
+    if (desc.value.trim() === '' || desc.value === lastDesc) { desc.value = lastDesc = o.getAttribute('data-desc'); }
+    var rows = box.querySelectorAll('.jl-row');
+    [o.getAttribute('data-d'), o.getAttribute('data-c')].forEach(function (id, i) {
+      var s = rows[i] && rows[i].querySelector('.jl-coa');
+      if (s) { s.value = id; s.dispatchEvent(new Event('change', { bubbles: true })); }
+    });
   });
   recalc();
 })();

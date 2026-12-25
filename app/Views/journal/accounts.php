@@ -33,14 +33,14 @@ $opts = static function (?int $sel) use ($coa): string {
 <?php if ($isAdmin): ?>
 <section class="card mt-2" id="coa-form">
   <div class="card-head"><h2><?= $isEdit ? 'Ubah akun ' . e($edit['code']) : 'Tambah akun' ?></h2></div>
-  <form method="post" action="<?= e(url('/journal/accounts' . ($isEdit ? '/' . (int) $edit['id'] : ''))) ?>" class="form-grid">
+  <form method="post" action="<?= e(url('/journal/accounts' . ($isEdit ? '/' . (int) $edit['id'] : ''))) ?>" class="filters">
     <?= csrf_field() ?>
     <?php if ($isEdit): ?>
       <div class="field"><label>Kode</label><input class="input" value="<?= e($edit['code']) ?>" disabled></div>
     <?php else: ?>
       <div class="field"><label for="cc">Kode (6 angka) <span class="req">*</span></label><input class="input" id="cc" name="code" maxlength="6" inputmode="numeric" pattern="\d{6}" required placeholder="mis. 516100"></div>
     <?php endif; ?>
-    <div class="field"><label for="cn">Nama akun <span class="req">*</span></label><input class="input" id="cn" name="name" maxlength="160" required value="<?= e($edit['name'] ?? '') ?>"></div>
+    <div class="field grow"><label for="cn">Nama akun <span class="req">*</span></label><input class="input" id="cn" name="name" maxlength="160" required value="<?= e($edit['name'] ?? '') ?>"></div>
     <div class="field"><label for="ct">Kelompok</label>
       <select class="input" id="ct" name="type" data-no-combo<?= $isEdit && $edit['is_system'] ? ' disabled' : '' ?>>
         <?php foreach ($types as $k => $l): ?><option value="<?= e($k) ?>" <?= ($edit['type'] ?? 'expense') === $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?>
@@ -53,22 +53,23 @@ $opts = static function (?int $sel) use ($coa): string {
         <option value="D" <?= ($edit['normal_balance'] ?? '') === 'D' ? 'selected' : '' ?>>Debit</option>
         <option value="K" <?= ($edit['normal_balance'] ?? '') === 'K' ? 'selected' : '' ?>>Kredit</option>
       </select></div>
-    <?php if ($isEdit): ?><div class="field" style="justify-content:flex-end"><label class="check"><input type="checkbox" name="is_active" value="1" <?= $edit['is_active'] ? 'checked' : '' ?><?= $edit['is_system'] ? ' disabled' : '' ?>>Aktif</label></div><?php endif; ?>
-    <div class="field full" style="align-items:flex-start"><div style="display:flex;gap:10px;flex-wrap:wrap">
+    <?php if ($isEdit): ?><div class="field" style="flex:0 0 auto;align-self:center"><label class="check"><input type="checkbox" name="is_active" value="1" <?= $edit['is_active'] ? 'checked' : '' ?><?= $edit['is_system'] ? ' disabled' : '' ?>>Aktif</label></div><?php endif; ?>
+    <div class="field" style="flex:0 0 auto;flex-direction:row;gap:8px">
       <button class="btn" type="submit"><?= $isEdit ? 'Simpan perubahan' : 'Tambah akun' ?></button>
-      <?php if ($isEdit): ?><a class="btn btn-ghost" href="<?= e(url('/journal/accounts')) ?>">Batal</a><?php endif; ?></div></div>
+      <?php if ($isEdit): ?><a class="btn btn-ghost" href="<?= e(url('/journal/accounts')) ?>">Batal</a><?php endif; ?></div>
   </form>
 </section>
 <?php endif; ?>
 
-<section class="card card-flush mt-2">
+<div class="jr-scroll mt-2">
+<section class="card card-flush jr-list">
   <div class="table-wrap"><table class="tbl">
     <thead><tr><th>Kode</th><th>Nama akun</th><th>Kelompok</th><th>Jenis akun</th><th>Saldo normal</th><th>Status</th><th class="r">Saldo akhir</th><?php if ($isAdmin): ?><th class="r">Aksi</th><?php endif; ?></tr></thead>
     <tbody>
       <?php foreach ($rows as $c): $used = (int) $c['n_acc'] + (int) $c['n_cat'] + (int) $c['n_lines']; $bal = $balances[(int) $c['id']] ?? '0.00'; ?>
       <tr class="<?= $c['is_active'] ? '' : 'voided' ?>">
         <td class="nowrap"><b><a href="<?= e(url('/journal/ledger?coa=' . (int) $c['id'])) ?>"><?= e($c['code']) ?></a></b></td>
-        <td><?= e($c['name']) ?><?= $c['is_system'] ? ' <span class="pill pill-gray">sistem</span>' : '' ?><?php if ($isAdmin && $used): ?><div class="sub">dipakai: <?= (int) $c['n_acc'] ?> rekening · <?= (int) $c['n_cat'] ?> kategori · <?= (int) $c['n_lines'] ?> baris jurnal manual</div><?php endif; ?></td>
+        <td><?= e($c['name']) ?><?= $c['is_system'] ? ' <span class="pill pill-gray">sistem</span>' : '' ?><?php if ($isAdmin && $used): ?><div class="sub">dipakai: <?= (int) $c['n_acc'] ?> rekening · <?= (int) $c['n_cat'] ?> kategori · <?= (int) $c['n_lines'] ?> baris jurnal memorial</div><?php endif; ?></td>
         <td><?= e($types[$c['type']] ?? $c['type']) ?></td>
         <td><?= e($c['subgroup'] ?? '') ?></td>
         <td><?= $c['normal_balance'] === 'D' ? 'Debit' : 'Kredit' ?></td>
@@ -120,3 +121,4 @@ $opts = static function (?int $sel) use ($coa): string {
   <p class="help mt-1">Mutasi Masuk: <b>Debit</b> akun rekening, <b>Kredit</b> akun kategori. Mutasi Keluar: <b>Debit</b> akun kategori, <b>Kredit</b> akun rekening. Transfer otomatis antar rekening: <b>Debit</b> rekening penerima, <b>Kredit</b> rekening sumber. Dana Kas Kecil dari bank memakai kategori “Kas Kecil” → akun <b>112000 Kas Kecil</b>. Yang belum dipetakan tidak dijurnal.</p>
 </form>
 <?php endif; ?>
+</div>

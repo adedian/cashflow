@@ -29,6 +29,8 @@ final class ExportBuilder
         'jurnal_umum' => 'Jurnal Umum',
         'buku_besar' => 'Buku Besar',
         'neraca_saldo' => 'Neraca Saldo',
+        'jurnal_memorial' => 'Jurnal Memorial',
+        'bukti_memorial' => 'Bukti Memorial',
         'bukti' => 'Bukti Bank (BK/BM)',   // cetak detail transaksi terpilih; hanya PDF, dibangun oleh buildBukti()
     ];
 
@@ -139,7 +141,7 @@ final class ExportBuilder
         if (!isset(self::DOCS[$doc]) || $doc === 'bukti') {
             throw new HttpException('Jenis dokumen tidak dikenal.', 404);
         }
-        $d = new Document(self::DOCS[$doc], 'cashflow-' . (['transaksi' => 'mutasi-bank', 'kaskecil' => 'kas-kecil', 'kartu_piutang' => 'kartu-piutang', 'jurnal_umum' => 'jurnal-umum', 'buku_besar' => 'buku-besar', 'neraca_saldo' => 'neraca-saldo'][$doc] ?? $doc), setting('company_name', 'PT Hexa Multi Energi'), (string) ($user['full_name'] ?? ''));
+        $d = new Document(self::DOCS[$doc], 'cashflow-' . (['transaksi' => 'mutasi-bank', 'kaskecil' => 'kas-kecil', 'kartu_piutang' => 'kartu-piutang', 'jurnal_umum' => 'jurnal-umum', 'buku_besar' => 'buku-besar', 'neraca_saldo' => 'neraca-saldo', 'jurnal_memorial' => 'jurnal-memorial', 'bukti_memorial' => 'bukti-memorial'][$doc] ?? $doc), setting('company_name', 'PT Hexa Multi Energi'), (string) ($user['full_name'] ?? ''));
         $isAdmin = ($user['role'] ?? '') === 'super_admin';
         match ($doc) {
             'transaksi' => self::transactions($d, $req, $isAdmin),
@@ -153,6 +155,8 @@ final class ExportBuilder
             'jurnal_umum' => self::generalJournal($d, $req),
             'buku_besar' => self::generalLedger($d, $req),
             'neraca_saldo' => self::trialBalance($d, $req),
+            'jurnal_memorial' => self::generalJournal($d, $req, true),
+            'bukti_memorial' => self::memorialVoucher($d, $req),
             default => self::dashboard($d, $req),
         };
         if (!$d->sheets) {
@@ -1404,13 +1408,15 @@ final class ExportBuilder
         return 5;
     }
 
-    private static function generalJournal(Document $doc, Request $req): void
+    private static function generalJournal(Document $doc, Request $req, bool $memorial = false): void
     {
         set_time_limit(120);
         [$from, $to] = \App\Controllers\JournalController::periodFrom($req);
         $src = $req->str('src');
         $src = isset(\App\Services\JournalService::SRC_LABEL[$src]) ? $src : '';
         $q = mb_substr($req->str('q'), 0, 100);
+        $src = $memorial ? 'manual' : $src;
+        $title = $memorial ? 'Jurnal Memorial' : 'Jurnal Umum';
         $list = \App\Services\JournalService::listing($from, $to, $src, $q);
         if (!$list['rows']) {
             return;
@@ -1420,11 +1426,11 @@ final class ExportBuilder
         }
         $coa = \App\Services\JournalService::coa();
         $note = ['Periode ' . self::period(['from' => $from, 'to' => $to])];
-        if ($src !== '') { $note[] = 'sumber ' . \App\Services\JournalService::SRC_LABEL[$src]; }
+        if ($src !== '' && !$memorial) { $note[] = 'sumber ' . \App\Services\JournalService::SRC_LABEL[$src]; }
         if ($q !== '') { $note[] = 'pencarian "' . $q . '"'; }
-        $s = $doc->add(new Sheet('Jurnal Umum'));
+        $s = $doc->add(new Sheet($title));
         $s->widths([12, 15, 10, 36, 40, 20, 20]);
-        $r = self::jrHead($s, $doc, ['Tanggal', 'No. Bukti', 'Kode Akun', 'Nama Akun', 'Keterangan', 'Debit', 'Kredit'], 'Jurnal Umum', implode(' · ', $note), $list['pending']);
+        $r = self::jrHead($s, $doc, ['Tanggal', 'No. Bukti', 'Kode Akun', 'Nama Akun', 'Keterangan', 'Debit', 'Kredit'], $title, implode(' · ', $note), $memorial ? ['n' => 0] : $list['pending']);
         $first = $r;
         $base = ['border' => 'lrtb', 'v' => 'top'];
         foreach ($list['rows'] as $e) {
@@ -1450,6 +1456,57 @@ final class ExportBuilder
         $s->num($r, 6, $list['debit'], $tot, 'SUM(F' . $first . ':F' . ($r - 1) . ')');
         $s->num($r, 7, $list['credit'], $tot, 'SUM(G' . $first . ':G' . ($r - 1) . ')');
         $s->orient = 'landscape';
+    }
+
+    /** Bukti memorial satu jurnal: kepala, baris akun debit/kredit, terbilang, dan kolom tanda tangan. */
+    private static function memorialVoucher(Document $doc, Request $req): void
+    {
+        $e = Db::one('SELECT e.*, u.full_name AS created_name FROM journal_entries e LEFT JOIN users u ON u.id = e.created_by WHERE e.id = ?', [$req->int('id')]);
+        if (!$e) {
+            throw new HttpException('Jurnal tidak ditemukan.', 404);
+        }
+        $lines = Db::all('SELECT l.*, c.code AS coa_code, c.name AS coa_name FROM journal_lines l LEFT JOIN coa_accounts c ON c.id = l.coa_id WHERE l.entry_id = ? ORDER BY l.line_no', [(int) $e['id']]);
+        $s = $doc->add(new Sheet('Bukti Memorial'));
+        $s->widths([11, 30, 26, 17, 17]);
+        $s->orient = 'portrait';
+        $s->set(1, 1, strtoupper($doc->company), ['size' => 12, 'bold' => true])->merge(1, 1, 1, 5);
+        $s->set(2, 1, 'BUKTI MEMORIAL' . ($e['voided_at'] !== null ? ' (DIBATALKAN)' : ''), ['size' => 16, 'bold' => true, 'h' => 'center'])->merge(2, 1, 2, 5)->height(2, 26);
+        $s->set(3, 1, 'Nomor', ['bold' => true])->set(3, 2, (string) $e['voucher_code'])->set(3, 4, 'Tanggal', ['bold' => true, 'h' => 'right'])->set(3, 5, self::longDate($e['entry_date']), ['h' => 'right']);
+        $s->set(4, 1, 'Keterangan', ['bold' => true, 'v' => 'top'])->set(4, 2, (string) $e['description'], ['wrap' => true, 'v' => 'top'])->merge(4, 2, 4, 5);
+        $s->height(4, max(18.0, 15.0 * ceil(mb_strlen((string) $e['description']) / 85)));
+        $h = ['bold' => true, 'border' => 'lrtb', 'h' => 'center', 'v' => 'center', 'fill' => self::HDR];
+        foreach (['Kode Akun', 'Nama Akun', 'Memo', 'Debit', 'Kredit'] as $i => $t) {
+            $s->set(6, $i + 1, $t, $h);
+        }
+        $r = 7;
+        $td = '0.00';
+        $tc = '0.00';
+        $base = ['border' => 'lrtb', 'v' => 'top'];
+        foreach ($lines as $l) {
+            $cr = bccomp((string) $l['credit'], '0', 2) > 0;
+            $s->set($r, 1, (string) ($l['coa_code'] ?? '?'), $base + ['h' => 'center']);
+            $s->set($r, 2, ($cr ? '      ' : '') . ($l['coa_name'] ?? '(akun dihapus)'), $base + ['wrap' => true]);
+            $s->set($r, 3, (string) ($l['memo'] ?? ''), $base + ['wrap' => true]);
+            $s->num($r, 4, bccomp((string) $l['debit'], '0', 2) > 0 ? $l['debit'] : null, $base + ['fmt' => 'acc2']);
+            $s->num($r, 5, $cr ? $l['credit'] : null, $base + ['fmt' => 'acc2']);
+            $td = bcadd($td, (string) $l['debit'], 2);
+            $tc = bcadd($tc, (string) $l['credit'], 2);
+            $r++;
+        }
+        $tot = ['bold' => true, 'border' => 'lrtb', 'fill' => self::CYAN, 'fmt' => 'acc2'];
+        $s->set($r, 1, 'TOTAL', ['h' => 'right', 'fmt' => 'text'] + $tot)->paint($r, 2, 3, ['fmt' => 'text'] + $tot)->merge($r, 1, $r, 3);
+        $s->num($r, 4, $td, $tot)->num($r, 5, $tc, $tot);
+        $r++;
+        $s->set($r, 1, 'Terbilang: ' . terbilang($td), ['italic' => true, 'wrap' => true, 'v' => 'top'])->merge($r, 1, $r, 5)->height($r, 30);
+        // tanda tangan: Dibuat (pencatat) · Diperiksa · Disetujui
+        $r += 2;
+        $sign = ['h' => 'center', 'border' => 'lrtb'];
+        foreach ([[1, 2, 'Dibuat oleh', (string) ($e['created_name'] ?? '')], [3, 3, 'Diperiksa oleh', ''], [4, 5, 'Disetujui oleh', '']] as [$c1, $c2, $label, $name]) {
+            $s->set($r, $c1, $label, $sign + ['bold' => true])->paint($r, $c1, $c2, $sign)->merge($r, $c1, $r, $c2);
+            $s->set($r + 1, $c1, null, $sign)->paint($r + 1, $c1, $c2, $sign)->merge($r + 1, $c1, $r + 1, $c2);
+            $s->set($r + 2, $c1, $name, $sign)->paint($r + 2, $c1, $c2, $sign)->merge($r + 2, $c1, $r + 2, $c2);
+        }
+        $s->keep($r)->keep($r + 1)->height($r + 1, 55);
     }
 
     private static function generalLedger(Document $doc, Request $req): void
