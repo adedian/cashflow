@@ -1489,6 +1489,8 @@ table.tbl.tx, .tbl.tx th, .tbl.tx td, .tbl.tx td .sub, .tbl.tx td .pill, .tbl.tx
 .tbl.tx tr.tx-fill { display: none; }
 .tbl.tx tfoot.tx-sum th { position: static; text-align: right; }
 .tbl.tx tfoot.tx-sum tr.tx-selisih th, .tbl.tx tfoot.tx-sum tr.tx-selisih td { border-top-width: 1px; }
+.tbl.tx tfoot.tx-sum tr.tx-selisih td.c-deb { color: var(--text); }   /* angka selisih hitam, plus maupun minus */
+@media (min-width: 768px) { .tbl.tx tfoot.tx-sum tr.tx-selisih td.c-deb { text-align: center; } }
 @media screen and (min-width: 1100px) and (min-height: 720px) {
   body.tx-fit .tbl.tx.has-total { height: 100%; }
   body.tx-fit .tbl.tx tr.tx-fill { display: table-row; height: 100%; }
