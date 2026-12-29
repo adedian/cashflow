@@ -500,6 +500,66 @@
     [bBank, bNo].forEach(function (i) { i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveBank(); } }); });
   })();
 
+  /* --- Pembayaran supplier otomatis dari Hutang Usaha: Mutasi Keluar + Pihak punya hutang terbuka -> tampilkan hutang mana yang
+         terpotong. Hanya pratinjau; pembagian sebenarnya dihitung server (DebtService::allocate) dengan urutan yang sama. --- */
+  (function () {
+    var box = document.getElementById('autoDebt'), party = document.getElementById('counterparty');
+    if (!box || !party || !lineBox) return;
+    var plan = document.getElementById('autoDebtPlan'), inputs = box.querySelectorAll('input[name=auto_debt]'), check = box.querySelector('input[type=checkbox]');
+    var open = [], skip = [], seq = 0;
+    var rp = function (c) { return 'Rp ' + (c / 100).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var cents = function (s) { return Math.round((s || 0) * 100); };
+    var show = function (on) {
+      box.hidden = !on;
+      Array.prototype.forEach.call(inputs, function (i) { i.disabled = !on; });
+    };
+    var render = function () {
+      var d = document.querySelector('input[name=direction]:checked');
+      if (!d || d.value !== 'out' || !open.length) { show(false); return; }
+      var left = open.map(function (o) { return cents(parseFloat(o.remaining)); }), rows = lineBox.querySelectorAll('.line-row'), free = 0, manual = false;
+      Array.prototype.forEach.call(rows, function (row) {
+        var ref = row.querySelector('input[name="line_ref[]"]'), cat = row.querySelector('.line-cat'), n = cents(num(row.querySelector('.line-amt').value));
+        if (ref && ref.value !== '') {
+          manual = true;
+          open.forEach(function (o, i) { if (o.ref === ref.value) left[i] -= n; });
+          return;
+        }
+        if (n > 0 && !(cat && skip.indexOf(parseInt(cat.value, 10)) >= 0)) free += n;
+      });
+      if (manual && free <= 0) { show(false); return; }   // semua baris sudah memilih referensi sendiri
+      show(true);
+      var total = left.reduce(function (t, x) { return t + Math.max(x, 0); }, 0), lines = [], pay = free;
+      if (!check.checked) { plan.textContent = 'Tidak dipotong: sisa Hutang Usaha pihak ini tetap ' + rp(total) + '.'; return; }
+      if (free <= 0) { plan.textContent = 'Pihak ini punya Hutang Usaha ' + rp(total) + '. Isi jumlah pembayaran untuk melihat hutang yang terpotong.'; return; }
+      open.forEach(function (o, i) {
+        var take = Math.min(pay, Math.max(left[i], 0));
+        if (take <= 0) return;
+        pay -= take;
+        lines.push(o.title + ': ' + rp(take) + (left[i] - take > 0 ? ' (sisa ' + rp(left[i] - take) + ')' : ' (lunas)'));
+      });
+      if (pay > 0) lines.push('Kelebihan bayar ' + rp(pay) + ' disimpan tanpa referensi hutang.');
+      plan.textContent = '';
+      lines.forEach(function (t) { var el = document.createElement('div'); el.textContent = t; plan.appendChild(el); });
+    };
+    var load = function () {
+      var p = String(party.value || '').trim(), mine = ++seq;
+      open = []; render();
+      if (!p) return;
+      HME.api('/api/debt-open?party=' + encodeURIComponent(p)).then(function (j) {
+        if (mine !== seq || !j || !j.ok) return;
+        open = j.items || []; skip = j.skip || []; render();
+      }).catch(function () { /* tanpa pratinjau: tidak ada potongan otomatis */ });
+    };
+    party.addEventListener('change', load);
+    check.addEventListener('change', render);
+    lineBox.addEventListener('input', render);
+    lineBox.addEventListener('change', render);
+    lineBox.addEventListener('combo:pick', function () { setTimeout(render, 0); });
+    lineBox.addEventListener('click', function () { setTimeout(render, 0); });
+    Array.prototype.forEach.call(document.querySelectorAll('input[name=direction]'), function (r) { r.addEventListener('change', render); });
+    load();
+  })();
+
   /* --- formulir: No. Invoice/PO PER BARIS uraian (dropdown dinamis) — isi otomatis, cek sisa, ganti jenis transaksi, tambah cepat --- */
   if (lineBox && document.querySelector('.line-ref')) {
     var fld = { counterparty: document.getElementById('counterparty'), account: document.getElementById('account_id') };

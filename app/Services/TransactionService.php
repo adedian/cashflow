@@ -49,6 +49,12 @@ final class TransactionService
         $d['debit'] = ($dir === 'in' && $amount !== null) ? $amount : '0.00';
         $d['credit'] = ($dir === 'out' && $amount !== null) ? $amount : '0.00';
 
+        // Pembayaran supplier otomatis diambil dari Hutang Usaha (kotak centang di formulir Transaksi baru)
+        $autoDebt = [];
+        if ($existing === null && $lines && !$lineErr && $dir === 'out' && !empty($in['auto_debt']) && (string) $in['auto_debt'] !== '0') {
+            [$lines, $autoDebt] = DebtService::allocate((string) ($in['counterparty'] ?? ''), $lines, self::MAX_LINES);
+        }
+
         if ($lines !== null) {
             // mode baru: kategori & proyek ada di TIAP baris. Kolom pada transactions = nilai bersama bila semua baris sama,
             // selain itu NULL (laporan/filter membaca per baris; kolom ini hanya untuk tampilan ringkas & data lama).
@@ -138,6 +144,9 @@ final class TransactionService
             }
         }
         $d['_lines'] = $lines;
+        if ($autoDebt) {
+            $d['_auto_debt'] = $autoDebt;   // rincian untuk pesan setelah simpan (bukan kolom tabel)
+        }
         $d['_refs'] = $refsProvided ? $refAmt : null;   // null = formulir tidak membawa referensi: tautan tersimpan tidak diubah
         if ($refsProvided) {
             if ($refAmt) {
@@ -407,7 +416,7 @@ final class TransactionService
         }
         $lines = $d['_lines'] ?? null;
         $refs = array_key_exists('_refs', $d) ? $d['_refs'] : null;   // peta referensi per baris uraian; null = tidak dibawa formulir
-        unset($d['_lines'], $d['_refs']);
+        unset($d['_lines'], $d['_refs'], $d['_auto_debt']);
         if ($refs === null && $ref !== null) {
             $refs = $ref;   // pemanggil lama: satu referensi (string) untuk seluruh transaksi
         }

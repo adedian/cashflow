@@ -149,6 +149,13 @@ $renderLine = static function (array $r, bool $first, string $auto) use ($catHtm
           <button type="button" class="btn btn-ghost btn-sm btn-icon line-del" id="pphCutDel" title="Hapus potongan PPh" aria-label="Hapus potongan PPh"><svg class="i i-sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
           <div class="ref-hint line-hint" id="pphCutHint" aria-live="polite"></div>
         </div>
+        <?php if (!$id): /* pembayaran supplier otomatis diambil dari Hutang Usaha; tampil & aktif hanya bila transactions.js menemukan hutang milik Pihak */ ?>
+        <div class="alert alert-info mt-1" id="autoDebt" role="status" aria-live="polite" hidden style="margin-bottom:0">
+          <input type="hidden" name="auto_debt" value="0" disabled>
+          <label class="check"><input type="checkbox" name="auto_debt" value="1" disabled <?= (string) $v('auto_debt', '1') !== '0' ? 'checked' : '' ?>><b>Potong otomatis dari Hutang Usaha</b></label>
+          <div id="autoDebtPlan"></div>
+        </div>
+        <?php endif; ?>
         <?php if ($legacyLink): ?>
           <div class="ref-hint mt-1">Transaksi ini tercatat sebagai bukti penerimaan <a href="<?= e(url('/invoices/' . (int) $t['legacy_link'])) ?>">Piutang #<?= (int) $t['legacy_link'] ?></a> (data historis), sehingga kolom No. Invoice / PO tidak dapat diubah. Lepaskan tautannya di halaman Piutang bila perlu.</div>
         <?php endif; ?>

@@ -24,6 +24,8 @@ final class ExportBuilder
         'piutang' => 'Piutang',
         'kartu_piutang' => 'Kartu Piutang',
         'hutang' => 'Hutang',
+        'rekap_hutang' => 'Rekap Hutang Bulanan',
+        'kartu_hutang' => 'Kartu Hutang',
         'proyeksi' => 'Proyeksi Cashflow',
         'laporan' => 'Laporan',
         'jurnal_umum' => 'Jurnal Umum',
@@ -151,6 +153,8 @@ final class ExportBuilder
             'piutang' => self::invoices($d, $req),
             'kartu_piutang' => self::kartuPiutang($d, $req),
             'hutang' => self::debts($d, $req),
+            'rekap_hutang' => self::debtRecap($d, $req),
+            'kartu_hutang' => self::debtCard($d, $req),
             'proyeksi' => self::forecast($d, $req),
             'jurnal_umum' => self::generalJournal($d, $req),
             'buku_besar' => self::generalLedger($d, $req),
@@ -1139,6 +1143,93 @@ final class ExportBuilder
             $s->num($r, 12, $sumR, $tot, 'SUM(L' . $first . ':L' . ($r - 1) . ')');
             $s->paint($r, 13, 14, $tot + ['fmt' => 'text']);
             $s->height($r, 21);
+        }
+    }
+
+    /** Kepala Rekap/Kartu Hutang: judul + keterangan jenis & bulan. @return array{0:Sheet,1:array,2:array} [lembar, data, gaya judul kolom] */
+    private static function debtMonthSheet(Document $doc, Request $req, string $title, array $widths, array $cols): array
+    {
+        $f = \App\Controllers\DebtController::filtersFrom($req);
+        $data = \App\Services\DebtLedgerService::month($f['category'], $req->str('month'), mb_substr($req->str('supplier'), 0, 160));
+        $cat = \App\Services\DebtService::CATEGORIES[$f['category']];
+        $label = self::monthLabel($data['month']);
+        $doc->title = $title . ' ' . $cat . ' ' . $label;
+        $doc->slug = 'cashflow-' . str_replace(' ', '-', strtolower($title)) . '-' . $data['month'];
+        $n = count($cols);
+        $s = $doc->add(new Sheet($title));
+        $s->paper = 'legal';
+        $s->widths($widths);
+        $s->set(1, 1, strtoupper($title . ' ' . preg_replace('/^Hutang /', '', $cat) . ' ' . $doc->company), ['size' => 14, 'bold' => true, 'h' => 'center'])->merge(1, 1, 1, $n)->height(1, 23.25);
+        $s->set(2, 1, 'Bulan ' . $label, ['size' => 10, 'italic' => true, 'h' => 'center'])->merge(2, 1, 2, $n);
+        $h = ['font' => 'Calibri', 'size' => 10, 'bold' => true, 'border' => 'lrtb', 'h' => 'center', 'v' => 'center', 'fill' => self::HDR, 'wrap' => true];
+        foreach ($cols as $i => $t) {
+            $s->set(4, $i + 1, $t, $h);
+        }
+        $s->height(4, 30);
+        $s->repeatRows = [4, 4];
+        $s->freezeRow = 4;
+        return [$s, $data, $h];
+    }
+
+    private static function debtRecap(Document $doc, Request $req): void
+    {
+        [$s, $data] = self::debtMonthSheet($doc, $req, 'Rekap Hutang', [5, 40, 20, 20, 20, 14, 20], ['No', 'Supplier / Pihak', 'Saldo Awal', 'Hutang Baru', 'Pembayaran', 'Pembulatan', 'Saldo Akhir']);
+        $base = ['border' => 'lrtb', 'v' => 'top'];
+        $num = $base + ['fmt' => 'acc2'];
+        $r = 5;
+        foreach ($data['rows'] as $i => $row) {
+            $s->set($r, 1, (string) ($i + 1), $base + ['h' => 'center']);
+            $s->set($r, 2, $row['supplier'], $base + ['wrap' => true]);
+            foreach ([3 => 'opening', 4 => 'add', 5 => 'pay', 6 => 'round', 7 => 'closing'] as $c => $k) {
+                $s->num($r, $c, $row[$k], $num);
+            }
+            $r++;
+        }
+        if ($data['rows']) {
+            $tot = ['bold' => true, 'fill' => self::CYAN, 'border' => 'lrtb', 'fmt' => 'acc2', 'size' => 12];
+            $s->set($r, 1, 'TOTAL', $tot + ['h' => 'center', 'fmt' => 'text'])->paint($r, 2, 2, $tot + ['fmt' => 'text'])->merge($r, 1, $r, 2);
+            foreach ([3 => ['opening', 'C'], 4 => ['add', 'D'], 5 => ['pay', 'E'], 6 => ['round', 'F'], 7 => ['closing', 'G']] as $c => [$k, $col]) {
+                $s->num($r, $c, $data['tot'][$k], $tot, 'SUM(' . $col . '5:' . $col . ($r - 1) . ')');
+            }
+            $s->height($r, 21);
+        } else {
+            $s->set(5, 1, 'Tidak ada hutang pada bulan ini.', ['italic' => true])->merge(5, 1, 5, 7);
+        }
+    }
+
+    private static function debtCard(Document $doc, Request $req): void
+    {
+        [$s, $data] = self::debtMonthSheet($doc, $req, 'Kartu Hutang', [13, 22, 46, 20, 20, 20], ['Tanggal', 'No. Ref / Kode Bukti', 'Keterangan', 'Hutang', 'Pembayaran', 'Saldo']);
+        $base = ['border' => 'lrtb', 'v' => 'top'];
+        $num = $base + ['fmt' => 'acc2'];
+        $bold = ['bold' => true, 'border' => 'lrtb'];
+        $r = 5;
+        foreach ($data['rows'] as $row) {
+            $s->set($r, 1, $row['supplier'], $bold + ['fill' => self::HDR])->paint($r, 2, 6, $bold + ['fill' => self::HDR])->merge($r, 1, $r, 6);
+            $s->keep($r);
+            $r++;
+            $s->set($r, 1, 'Saldo awal', $bold + ['h' => 'right'])->paint($r, 2, 5, $bold)->merge($r, 1, $r, 5);
+            $s->num($r, 6, $row['opening'], $bold + ['fmt' => 'acc2']);
+            $s->keep($r);
+            $r++;
+            foreach ($row['entries'] as $e) {
+                $s->date($r, 1, $e['date'], $base + ['h' => 'center']);
+                $s->set($r, 2, $e['ref'], $base + ['wrap' => true]);
+                $s->set($r, 3, $e['desc'], $base + ['wrap' => true]);
+                $s->num($r, 4, $e['type'] === 'debt' ? $e['add'] : null, $num);
+                $s->num($r, 5, $e['type'] === 'debt' ? null : ($e['type'] === 'pay' ? $e['pay'] : $e['round']), $num);
+                $s->num($r, 6, $e['balance'], $num);
+                $r++;
+            }
+            $tt = $bold + ['fmt' => 'acc2', 'fill' => self::CYAN];
+            $s->set($r, 1, 'Saldo akhir ' . $row['supplier'], $tt + ['fmt' => 'text', 'h' => 'right'])->paint($r, 2, 3, $tt + ['fmt' => 'text'])->merge($r, 1, $r, 3);
+            $s->num($r, 4, $row['add'], $tt);
+            $s->num($r, 5, bcadd($row['pay'], $row['round'], 2), $tt);
+            $s->num($r, 6, $row['closing'], $tt);
+            $r += 2;
+        }
+        if (!$data['rows']) {
+            $s->set(5, 1, 'Tidak ada hutang pada bulan ini.', ['italic' => true])->merge(5, 1, 5, 6);
         }
     }
 

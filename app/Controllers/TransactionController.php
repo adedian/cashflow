@@ -179,7 +179,8 @@ final class TransactionController extends Controller
             return $this->form($this->req->post, ['_' => 'Transaksi gagal disimpan. Tidak ada data yang berubah. Silakan coba lagi.'], null, 500);
         }
         LinkService::autoLink();
-        $this->flash('success', 'Transaksi tersimpan.');
+        $auto = implode(', ', array_map(static fn($a) => $a['title'] . ' ' . money($a['amount']), $d['_auto_debt'] ?? []));
+        $this->flash('success', 'Transaksi tersimpan.' . ($auto !== '' ? ' Otomatis dipotong dari Hutang Usaha: ' . $auto . '.' : ''));
         return $this->redirect('/transactions/' . $id);
     }
 
@@ -313,6 +314,14 @@ final class TransactionController extends Controller
             app_log('refs gagal: ' . $e->getMessage());
             return $this->fail('Daftar referensi gagal dimuat.', 500);
         }
+    }
+
+    /** Hutang Usaha terbuka milik Pihak, urut dibayar — untuk pratinjau "potong otomatis" di formulir Transaksi. */
+    public function debtOpen(): Response
+    {
+        $party = PartyService::clean($this->req->str('party'));
+        $this->releaseSession();
+        return $this->json(['ok' => true, 'items' => \App\Services\DebtService::openUsaha($party), 'skip' => \App\Services\DebtService::skipCategoryIds()]);
     }
 
     /**

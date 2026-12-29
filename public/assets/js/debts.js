@@ -5,6 +5,10 @@
   var f = document.getElementById('debtFilter');
   if (f && f.elements.status) f.elements.status.addEventListener('change', function () { f.submit(); });
 
+  /* Rekap & Kartu Hutang: ganti bulan / supplier langsung memuat ulang */
+  var lf = document.getElementById('debtMonth');
+  if (lf) lf.addEventListener('change', function () { if (lf.elements.month.value) lf.submit(); });
+
   /* form hutang: label Hutang Direksi (Tanggal setoran, Rekening penerima) mengikuti pilihan jenis */
   var cat = document.querySelector('form select[name="category"]');
   if (cat) {

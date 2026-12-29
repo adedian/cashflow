@@ -215,6 +215,102 @@ final class DebtService
         });
     }
 
+    /** Kategori transaksi yang bukan pelunasan tagihan: barisnya tidak ikut dipotongkan ke Hutang Usaha. */
+    private const NOT_DEBT_CATEGORIES = ['Biaya Admin Bank', 'Biaya Transfer'];
+
+    /**
+     * Hutang Usaha milik Pihak (termasuk nama pemilik rekeningnya) yang masih bersisa, urutan dibayar: jatuh tempo paling awal,
+     * lalu tanggal hutang paling lama.
+     * @return list<array{ref:string,title:string,remaining:string}>
+     */
+    public static function openUsaha(string $party): array
+    {
+        $names = PartyService::aliases($party);
+        if (!$names) {
+            return [];
+        }
+        $rows = Db::all(
+            'SELECT d.id, d.ref_no, d.description, d.supplier, d.amount - COALESCE(p.paid, 0) AS remaining ' . self::BASE
+            . " WHERE d.voided_at IS NULL AND d.category = 'usaha' AND d.amount - COALESCE(p.paid, 0) > " . self::EPS
+            . ' AND TRIM(d.supplier) IN (' . implode(',', array_fill(0, count($names), '?')) . ')'
+            . ' ORDER BY (d.due_date IS NULL), d.due_date, (d.debt_date IS NULL), d.debt_date, d.id',
+            $names
+        );
+        return array_map(static fn($r) => [
+            'ref' => 'debt:' . $r['id'],
+            'title' => (string) ($r['ref_no'] ?: ($r['description'] ?: $r['supplier'])),
+            'remaining' => bcadd((string) $r['remaining'], '0', 2),
+        ], $rows);
+    }
+
+    /** Id kategori yang barisnya dilewati saat memotong Hutang Usaha otomatis. */
+    public static function skipCategoryIds(): array
+    {
+        $in = implode(',', array_fill(0, count(self::NOT_DEBT_CATEGORIES), '?'));
+        return array_map('intval', array_column(Db::all("SELECT id FROM categories WHERE name IN ($in)", self::NOT_DEBT_CATEGORIES), 'id'));
+    }
+
+    /**
+     * Pembayaran supplier diambil otomatis dari Hutang Usaha: tiap baris uraian positif tanpa No. Invoice/PO dipotongkan ke hutang
+     * terbuka milik Pihak, berurutan (openUsaha). Baris yang melunasi lebih dari satu hutang dipecah; kelebihan bayar tetap tanpa
+     * referensi. Hutang yang sudah dipilih manual di baris lain dikurangi lebih dulu dari sisanya.
+     * @param array $lines baris uraian hasil TransactionService::parseLines
+     * @return array{0:array,1:list<array{title:string,amount:string}>} [baris baru, rincian potongan]
+     */
+    public static function allocate(string $party, array $lines, int $maxLines): array
+    {
+        $open = self::openUsaha($party);
+        if (!$open) {
+            return [$lines, []];
+        }
+        foreach ($lines as $l) {   // pilihan manual didahulukan
+            foreach ($open as &$o) {
+                if (($l['source_ref'] ?? null) === $o['ref']) {
+                    $o['remaining'] = bcsub($o['remaining'], (string) $l['amount'], 2);
+                }
+            }
+            unset($o);
+        }
+        $skip = self::skipCategoryIds();
+        $out = [];
+        $used = [];
+        $extra = 0;   // tambahan baris akibat pemecahan
+        foreach ($lines as $l) {
+            $left = (string) $l['amount'];
+            if (($l['source_ref'] ?? null) !== null || ($l['pph_pct'] ?? null) !== null || bccomp($left, '0', 2) <= 0
+                || in_array((int) ($l['category_id'] ?? 0), $skip, true)) {
+                $out[] = $l;
+                continue;
+            }
+            $parts = [];
+            foreach ($open as &$o) {
+                if (bccomp($left, '0', 2) <= 0) {
+                    break;
+                }
+                if (bccomp($o['remaining'], '0', 2) <= 0) {
+                    continue;
+                }
+                $take = bccomp($left, $o['remaining'], 2) > 0 ? $o['remaining'] : $left;
+                if (bccomp($take, $left, 2) < 0 && count($lines) + $extra + 1 > $maxLines) {
+                    break;   // batas jumlah baris: sisanya dibiarkan tanpa referensi
+                }
+                if (bccomp($take, $left, 2) < 0) {
+                    $extra++;
+                }
+                $parts[] = ['source_ref' => $o['ref'], 'amount' => $take] + $l;
+                $used[$o['ref']] = ['title' => $o['title'], 'amount' => bcadd($used[$o['ref']]['amount'] ?? '0', $take, 2)];
+                $o['remaining'] = bcsub($o['remaining'], $take, 2);
+                $left = bcsub($left, $take, 2);
+            }
+            unset($o);
+            if (bccomp($left, '0', 2) > 0) {
+                $parts[] = ['amount' => $left] + $l;   // lebih bayar (tidak ada hutang tersisa)
+            }
+            array_push($out, ...$parts);
+        }
+        return [$out, array_values($used)];
+    }
+
     /** ID master supplier menurut nama persis; dibuat bila belum ada (nama dari Excel/Proyeksi tetap muncul di dropdown). */
     public static function supplierId(string $name): ?int
     {

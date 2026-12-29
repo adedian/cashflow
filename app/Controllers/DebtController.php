@@ -6,6 +6,7 @@ namespace App\Controllers;
 use App\Core\Controller;
 use App\Core\Page;
 use App\Core\Response;
+use App\Services\DebtLedgerService;
 use App\Services\DebtService;
 use App\Services\Filters;
 use App\Services\LinkService;
@@ -93,7 +94,9 @@ final class DebtController extends Controller
             return Response::html(\App\Core\View::partial('debts/_list', $data));
         }
         $cat = $f['category'];
-        $actions = export_button('hutang', array_filter($f, static fn($v) => $v !== ''), 'btn btn-light')
+        $actions = '<a class="btn btn-light" href="' . e(url('/debts/rekap?category=' . $cat)) . '"><svg class="i i-sm"><use href="#i-file"/></svg>Rekap bulanan</a>'
+            . '<a class="btn btn-light" href="' . e(url('/debts/kartu?category=' . $cat)) . '"><svg class="i i-sm"><use href="#i-card"/></svg>Kartu hutang</a>'
+            . export_button('hutang', array_filter($f, static fn($v) => $v !== ''), 'btn btn-light')
             . ($this->canCat($cat, 'create') ? '<a class="btn btn-orange" href="' . e(url('/debts/new?category=' . $cat)) . '"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah hutang</a>' : '');
         $tabs = [];
         foreach (DebtService::CATEGORIES as $k => $label) {
@@ -105,6 +108,46 @@ final class DebtController extends Controller
         $subtitle = ['usaha' => 'Kewajiban kepada supplier/vendor (tidak memengaruhi saldo kas)', 'direksi' => 'Hutang kepada direksi (tidak memengaruhi saldo kas)', 'lain' => 'Hutang di luar usaha & direksi (tidak memengaruhi saldo kas)'][$cat];
         Page::set(['title' => 'Hutang', 'subtitle' => $subtitle, 'actions' => $actions, 'tabs' => $tabs, 'scripts' => ['debts.js']]);
         return $this->view('debts/index', $data);
+    }
+
+    /** Rekap Hutang bulanan: per supplier saldo awal, hutang baru, pembayaran, saldo akhir. */
+    public function recap(): Response
+    {
+        return $this->ledgerPage('rekap', 'Rekap hutang');
+    }
+
+    /** Kartu Hutang bulanan: mutasi hutang & pembayaran per supplier dengan saldo berjalan. */
+    public function card(): Response
+    {
+        return $this->ledgerPage('kartu', 'Kartu hutang');
+    }
+
+    private function ledgerPage(string $view, string $title): Response
+    {
+        $cat = $this->category();
+        if (!$this->canCat($cat, 'view')) {
+            foreach (array_keys(DebtService::CATEGORIES) as $k) {
+                if ($this->canCat($k, 'view')) {
+                    return $this->redirect('/debts/' . $view . '?category=' . $k);
+                }
+            }
+            throw new \App\Core\HttpException('Anda tidak memiliki hak akses untuk tindakan ini.', 403);
+        }
+        $month = DebtLedgerService::cleanMonth($this->req->str('month'));
+        $supplier = $view === 'kartu' ? mb_substr(trim($this->req->str('supplier')), 0, 160) : '';
+        $data = DebtLedgerService::month($cat, $month, $supplier);
+        $tabs = [['href' => url('/debts?category=' . $cat), 'label' => '‹ Daftar', 'active' => false]];
+        foreach (DebtService::CATEGORIES as $k => $label) {
+            if ($this->canCat($k, 'view')) {
+                $tabs[] = ['href' => url('/debts/' . $view . '?' . qs_merge(['category' => $k, 'month' => $month])), 'label' => $label, 'active' => $k === $cat];
+            }
+        }
+        $query = array_filter(['category' => $cat, 'month' => $month, 'supplier' => $supplier], static fn($v) => $v !== '');
+        $other = $view === 'rekap' ? ['kartu', 'Kartu hutang'] : ['rekap', 'Rekap bulanan'];
+        $actions = '<a class="btn btn-light" href="' . e(url('/debts/' . $other[0] . '?' . qs_merge(['category' => $cat, 'month' => $month]))) . '">' . $other[1] . '</a>'
+            . export_button($view . '_hutang', $query, 'btn btn-light');
+        Page::set(['title' => $title, 'subtitle' => DebtService::CATEGORIES[$cat] . ' · ' . month_name((int) substr($month, 5)) . ' ' . substr($month, 0, 4), 'actions' => $actions, 'tabs' => $tabs, 'scripts' => ['debts.js']]);
+        return $this->view('debts/' . $view, ['cat' => $cat, 'ledger' => $data, 'supplier' => $supplier]);
     }
 
     public function show(string $id): Response
