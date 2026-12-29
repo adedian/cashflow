@@ -1488,9 +1488,10 @@ table.tbl.tx, .tbl.tx th, .tbl.tx td, .tbl.tx td .sub, .tbl.tx td .pill, .tbl.tx
 /* Transaksi: baris "Total hasil filter" di bawah tabel (menempel di dasar kotak tabel pada tata letak freeze) */
 .tbl.tx tr.tx-fill { display: none; }
 .tbl.tx tfoot.tx-sum th { position: static; text-align: right; }
+.tbl.tx tfoot.tx-sum tr.tx-selisih th, .tbl.tx tfoot.tx-sum tr.tx-selisih td { border-top-width: 1px; }
 @media screen and (min-width: 1100px) and (min-height: 720px) {
   body.tx-fit .tbl.tx.has-total { height: 100%; }
   body.tx-fit .tbl.tx tr.tx-fill { display: table-row; height: 100%; }
   body.tx-fit .tbl.tx tr.tx-fill td { padding: 0; border: 0; background: #fff; }
-  body.tx-fit .tbl.tx tfoot.tx-sum th, body.tx-fit .tbl.tx tfoot.tx-sum td { position: sticky; bottom: 0; z-index: 3; }
+  body.tx-fit .tbl.tx tfoot.tx-sum { position: sticky; bottom: 0; z-index: 3; }   /* dua baris (total + selisih) menempel bersama */
 }
