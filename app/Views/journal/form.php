@@ -57,7 +57,7 @@ $renderLine = static function (array $l) use ($coaOpts): string {
         <div><button type="button" class="btn btn-ghost btn-sm" id="jlAdd"><svg class="i i-sm"><use href="#i-plus"/></svg>Tambah baris</button></div>
         <div class="jl-total" id="jlTotal" aria-live="polite">Total debit <b id="jlTd">0</b> · total kredit <b id="jlTc">0</b> · <span id="jlDiff"></span></div>
         <?= $fe('lines') ?>
-        <span class="help">Isi debit ATAU kredit pada tiap baris. Jurnal hanya dapat disimpan bila total debit sama dengan total kredit. Akun kas, bank, dan Kas Kecil tidak tersedia karena jurnal memorial khusus non-kas. Akun & kodenya dikelola Super Admin di Jurnal → Daftar Akun.</span>
+        <span class="help">Isi debit ATAU kredit pada tiap baris. Jurnal hanya dapat disimpan bila total debit sama dengan total kredit. Akun kas, bank, dan Kas Kecil tidak tersedia karena jurnal memorial khusus non-kas. Akun & kodenya dikelola Super Admin di Laporan Keuangan → Daftar Akun.</span>
       </div>
     </div>
     <div class="mt-3" style="display:flex;gap:10px;flex-wrap:wrap">

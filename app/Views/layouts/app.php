@@ -14,7 +14,7 @@ $canTx = can('transactions.view');
 $canInv = can_any(['invoice_proyek.view', 'invoice_lampu.view', 'invoice_lain.view']);
 $canDebt = can_any(['debt_usaha.view', 'debt_direksi.view', 'debt_lain.view']);
 $canPetty = can('petty_cash.view');
-$canJournal = can('journal.view');
+$canJournal = $isAdmin;   // Laporan Keuangan (jurnal & buku besar) khusus Super Admin
 $nav = array_values(array_filter([
     ['/', 'Dashboard', 'home'],
     $canTx ? ['/transactions', 'Transaksi', 'list'] : null,
@@ -22,7 +22,7 @@ $nav = array_values(array_filter([
     $canInv ? ['/invoices', 'Piutang', 'file'] : null,
     $canDebt ? ['/debts', 'Hutang', 'brief'] : null,
     $canPetty ? ['/petty-cash', 'Kas Kecil', 'wallet'] : null,
-    $canJournal ? ['/journal', 'Jurnal', 'book'] : null,
+    $canJournal ? ['/journal', 'Laporan Keuangan', 'book'] : null,
     ['/forecast', 'Proyeksi', 'trend'],
     ['/reports', 'Laporan', 'chart'],
     ['/notes', 'Catatan', 'note'],

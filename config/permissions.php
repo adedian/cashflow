@@ -46,13 +46,10 @@ return [
         'invoice_lain' => ['label' => 'Piutang Lain-lain', 'actions' => [
             'view' => ['viewer', 'accounting'], 'create' => [], 'edit' => [], 'delete' => [],
         ]],
-        // Kas Kecil (buku kas terpisah dari bank) & Jurnal (jurnal otomatis dari Transaksi/Kas Kecil + jurnal manual).
-        // Daftar Akun / pemetaan akun, saldo awal kas kecil, dan saklar Tutup bulan tetap khusus Super Admin.
+        // Kas Kecil (buku kas terpisah dari bank). Saldo awal kas kecil dan saklar Tutup bulan tetap khusus Super Admin.
+        // Menu Laporan Keuangan (/journal) sengaja TIDAK ada di katalog: khusus Super Admin dan tidak bisa dibagikan lewat hak akses.
         'petty_cash' => ['label' => 'Kas Kecil', 'actions' => [
             'view' => ['viewer', 'accounting'], 'create' => ['accounting'], 'edit' => ['accounting'], 'delete' => [],
-        ]],
-        'journal' => ['label' => 'Jurnal (jurnal memorial)', 'actions' => [
-            'view' => ['viewer', 'accounting'], 'create' => [], 'edit' => [], 'delete' => [],
         ]],
     ],
 ];
