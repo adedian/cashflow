@@ -312,6 +312,7 @@ final class JournalService
                     if (bccomp($md, '0', 2) !== 0 || bccomp($mc, '0', 2) !== 0) {
                         $ml = $bankLine((int) $m['account_id'], $md, $mc, $mm);
                         $ml['code'] = $m['voucher_code'];
+                        $ml['mirror'] = true;   // memonya hanya "Mutasi lawan …": Buku Besar tetap memakai keterangan transaksi asal
                         $lines[] = $ml;
                     }
                 }
@@ -393,6 +394,8 @@ final class JournalService
 
     /**
      * Buku Besar satu akun: saldo awal (sebelum $from), mutasi per baris dalam periode dengan saldo berjalan, saldo akhir.
+     * Keterangan tiap baris = uraian baris akun itu sendiri (uraian Transaksi / Kas Kecil, memo jurnal memorial), bukan gabungan seluruh
+     * transaksi; baris rekening / kas (tanpa uraian sendiri) memakai keterangan transaksinya.
      * @return array{coa:array,opening:string,rows:array,debit:string,credit:string,closing:string,pending:array}
      */
     public static function ledger(int $coaId, string $from, string $to, ?array $built = null): array
@@ -429,7 +432,9 @@ final class JournalService
                         $contra[$o['coa']] = $all[$o['coa']]['code'] . ' ' . $all[$o['coa']]['name'];
                     }
                 }
-                $rows[] = ['contra' => count($contra) > 1 ? 'Beberapa akun' : (string) reset($contra), 'date' => $e['date'], 'code' => $l['code'] ?? $e['code'], 'desc' => $e['desc'] !== '' ? $e['desc'] : (string) ($l['memo'] ?? ''), 'src' => $e['src'], 'ref' => $e['ref'], 'd' => $l['d'], 'c' => $l['c'], 'bal' => $run];
+                $own = empty($l['mirror']) ? trim((string) ($l['memo'] ?? '')) : '';
+                $desc = $own !== '' ? $own : ($e['desc'] !== '' ? $e['desc'] : (string) ($l['memo'] ?? ''));
+                $rows[] = ['contra' => count($contra) > 1 ? 'Beberapa akun' : (string) reset($contra), 'date' => $e['date'], 'code' => $l['code'] ?? $e['code'], 'desc' => $desc,'src' => $e['src'], 'ref' => $e['ref'], 'd' => $l['d'], 'c' => $l['c'], 'bal' => $run];
             }
         }
         return ['coa' => $coa, 'opening' => $opening, 'rows' => $rows, 'debit' => $td, 'credit' => $tc, 'closing' => $run ?? $opening, 'pending' => self::pendingSum($built['pending'])];
